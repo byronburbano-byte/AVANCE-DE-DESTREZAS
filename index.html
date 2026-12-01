@@ -203,8 +203,34 @@ html[data-theme="light"] tbody tr:hover{background:rgba(37,99,235,.06)}
 .ini .qa{display:grid;gap:8px}.ini .qa .btn{justify-content:flex-start;padding:11px 13px}
 .ini .emp{color:var(--mut);font-size:13px;padding:6px 0}
 </style>
+<style>
+/* Acceso institucional obligatorio: la aplicación permanece oculta hasta validar Google. */
+body.institutional-locked>header,body.institutional-locked>main,body.institutional-locked>footer,body.institutional-locked>.bg,body.institutional-locked>.mol{visibility:hidden!important;pointer-events:none!important}
+#institutionalGate{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at 20% 10%,rgba(35,130,190,.18),transparent 45%),radial-gradient(ellipse at 90% 90%,rgba(20,160,130,.16),transparent 45%),#08131f;color:#eef6fb;font-family:Inter,system-ui,sans-serif}
+body.institutional-locked #institutionalGate{display:flex}
+#institutionalGate .ig-card{width:min(460px,100%);padding:34px 30px;border:1px solid rgba(255,255,255,.13);border-radius:22px;background:rgba(16,32,47,.96);box-shadow:0 24px 80px rgba(0,0,0,.4);text-align:center}
+#institutionalGate .ig-logo{width:66px;height:66px;display:flex;align-items:center;justify-content:center;margin:0 auto 18px;border-radius:18px;background:linear-gradient(135deg,#2877b9,#16a085);font-size:32px;font-weight:900;color:white}
+#institutionalGate h1{font-size:25px;line-height:1.2;margin:0 0 10px;color:#fff}
+#institutionalGate p{font-size:14px;line-height:1.65;color:#b8c9d7;margin:0 0 18px}
+#institutionalGate .ig-domain{display:inline-block;padding:7px 12px;border:1px solid rgba(67,190,160,.35);border-radius:999px;background:rgba(31,160,130,.12);color:#7ee4c4;font-weight:700;font-size:13px;margin-bottom:22px}
+#institutionalLogin{width:100%;justify-content:center;padding:13px 18px;border:0;border-radius:12px;background:#fff;color:#17212b;font-weight:750;font-size:15px;cursor:pointer}
+#institutionalLogin:disabled{opacity:.65;cursor:wait}
+#institutionalStatus{min-height:22px;margin:14px 0 0!important;font-size:12px!important;color:#9fb2c2!important}
+#institutionalGate .ig-foot{margin-top:20px;font-size:11px;color:#8295a5}
+</style>
 </head>
-<body>
+<body class="institutional-locked">
+<div id="institutionalGate" role="dialog" aria-modal="true" aria-labelledby="institutionalTitle">
+ <div class="ig-card">
+  <div class="ig-logo" aria-label="Hope Christian Academy">H</div>
+  <h1 id="institutionalTitle">Acceso institucional</h1>
+  <p>Esta plataforma es de uso exclusivo del personal de Hope Christian Academy. Inicia sesión con tu cuenta institucional de Google para continuar.</p>
+  <div class="ig-domain">@hopeacademy.edu.ec</div>
+  <button id="institutionalLogin" type="button">Continuar con Google</button>
+  <p id="institutionalStatus" aria-live="polite">Tu sesión será verificada antes de mostrar la plataforma.</p>
+  <div class="ig-foot">Si utilizas una cuenta personal, el acceso será rechazado.</div>
+ </div>
+</div>
 <div class="bg"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
 <svg class="mol" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M100 30l60 35v70l-60 35-60-35V65z"/><circle cx="100" cy="100" r="26"/><circle cx="100" cy="30" r="6"/><circle cx="160" cy="65" r="6"/><circle cx="160" cy="135" r="6"/><circle cx="100" cy="170" r="6"/><circle cx="40" cy="135" r="6"/><circle cx="40" cy="65" r="6"/><path d="M100 36v38M154 68l-32 19M154 132l-32-19M100 164v-38M46 132l32-19M46 68l32 19"/></svg>
 <header>
@@ -1482,25 +1508,25 @@ const imp=async n=>{if(FBsrc!=="jsd"){try{const m=await import(FBB+"firebase-"+n
 async function connect(cfg,opts){cfg=cfg||{};if(!cfg.apiKey||!cfg.projectId){toast("warn","Falta apiKey o projectId.");return false;}
 const dbURL=cfg.databaseURL||($("#pubDb")&&$("#pubDb").value.trim())||`https://${cfg.projectId}-default-rtdb.firebaseio.com`;
 Cloud.cfg={...cfg,databaseURL:dbURL};Cloud.ws=(opts.ws||cfg._sala||"CCNN-2026").trim();Cloud.me={name:(opts.name||"").trim()||"Usuario",role:opts.role||"docente"};
-try{localStorage.setItem(CFGK,JSON.stringify({cfg:Cloud.cfg,ws:Cloud.ws,me:Cloud.me,authMode:opts.authMode||"anon",mail:opts.mail||""}));}catch(e){}
+try{localStorage.setItem(CFGK,JSON.stringify({cfg:Cloud.cfg,ws:Cloud.ws,me:Cloud.me,authMode:"google",mail:opts.mail||""}));}catch(e){}
 renderCloud();
 try{const A=await imp("app"),D=await imp("database");
 const app=A.getApps().length?A.getApps()[0]:A.initializeApp({apiKey:cfg.apiKey,authDomain:cfg.authDomain||cfg.projectId+".firebaseapp.com",databaseURL:dbURL,projectId:cfg.projectId,storageBucket:cfg.storageBucket,messagingSenderId:cfg.messagingSenderId,appId:cfg.appId});
 Cloud.F=D;Cloud.db=D.getDatabase(app);let u="u"+uid();
 try{const U=await imp("auth"),au=U.getAuth(app);
-if((opts.authMode||"anon")==="google"){try{
+if(true){try{
 const cur=await new Promise(r=>{const un=U.onAuthStateChanged(au,x=>{un();r(x);});});
 if(!cur||cur.isAnonymous){
 if(!opts.interactive){Cloud.mode="local";renderCloud();toast("warn","Pulsa «Iniciar sesión con Google» e ingresa con tu correo @"+DOMINIO+".");return false;}
 const gp=new U.GoogleAuthProvider();gp.setCustomParameters({hd:DOMINIO,prompt:"select_account"});await U.signInWithPopup(au,gp);}
 const cu=au.currentUser,em=String(cu.email||"").toLowerCase();
-if(!em.endsWith("@"+DOMINIO)||cu.emailVerified===false){await U.signOut(au);Cloud.mode="local";renderCloud();toast("dan","Solo se permite el correo institucional @"+DOMINIO+".");return false;}
+if(!em.endsWith("@"+DOMINIO)||cu.emailVerified===false){await U.signOut(au);Cloud.mode="local";renderCloud();toast("dan","Solo se permite Google con el correo institucional @"+DOMINIO+".");return false;}
 u=cu.uid;if(Cloud.me.name==="Usuario"||!Cloud.me.name)Cloud.me.name=cu.displayName||em;
 }catch(er){const c=String(er.code||er.message);Cloud.mode="local";renderCloud();toast("warn",c.includes("popup-closed")||c.includes("cancelled-popup")?"Cerraste la ventana de Google antes de terminar.":c.includes("popup-blocked")?"El navegador bloqueó la ventana. Permite ventanas emergentes e inténtalo otra vez.":c.includes("operation-not-allowed")?"Habilita Google en Firebase Authentication → Método de acceso.":c.includes("unauthorized-domain")?"Autoriza el dominio "+location.hostname+" en Firebase Auth.":"No se pudo iniciar sesión ("+c+").");return false;}}
 else if((opts.authMode||"anon")==="mail"&&opts.mail){try{await U.signInWithEmailAndPassword(au,opts.mail,opts.pass);}catch(er){if(String(er.code).includes("user-not-found")||String(er.code).includes("invalid-credential"))await U.createUserWithEmailAndPassword(au,opts.mail,opts.pass);else throw er;}u=au.currentUser.uid;}
 else u=(await U.signInAnonymously(au)).user.uid;}
-catch(er){const c=String(er.code||er.message);toast("warn",c.includes("operation-not-allowed")?"Habilita el acceso anónimo en Firebase Authentication.":c.includes("unauthorized-domain")?"Autoriza el dominio "+location.hostname+" en Firebase Auth.":"Auth no disponible ("+c+").");}
-Cloud.uid=u;Cloud.mode="online";
+catch(er){const c=String(er.code||er.message);Cloud.mode="local";Cloud.uid=null;renderCloud();toast("dan",c.includes("operation-not-allowed")?"Habilita Google en Firebase Authentication → Método de acceso.":c.includes("unauthorized-domain")?"Autoriza el dominio "+location.hostname+" en Firebase Auth.":"No se pudo verificar tu cuenta institucional ("+c+").");return false;}
+Cloud.uid=u;Cloud.mode="online";document.body.classList.remove("institutional-locked");const gate=document.getElementById("institutionalGate");if(gate)gate.setAttribute("aria-hidden","true");
 const pr=D.ref(Cloud.db,base()+"/presence/"+enc(u));D.set(pr,{name:Cloud.me.name,role:Cloud.me.role,tab:S.tab,ts:Date.now()});D.onDisconnect(pr).remove();
 clearInterval(Cloud.hb);Cloud.hb=setInterval(()=>{if(Cloud.mode==="online")D.update(pr,{ts:Date.now(),tab:S.tab}).catch(()=>{});},25000);
 D.onValue(D.ref(Cloud.db,".info/connected"),s=>{Cloud.connected=!!s.val();renderCloud();});
@@ -2102,8 +2128,8 @@ const RULES=`{
   "rules": {
     "ccnn": {
       "$sala": {
-        ".read": "auth != null",
-        ".write": "auth != null",
+        ".read": "auth != null && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy\\.edu\\.ec$/) && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".write": "auth != null && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy\\.edu\\.ec$/) && auth.token.firebase.sign_in_provider === 'google.com',"
         "presence": { "$uid": { ".write": "auth != null && auth.uid === $uid" } },
         "activity": { ".indexOn": ["ts"] }
       }
@@ -2165,7 +2191,8 @@ add(Cloud.mode==="online","Conexión",Cloud.mode==="online"?"Sala "+Cloud.ws:"Pu
 add(!!Cloud.uid,"Autenticación",Cloud.uid?"uid "+Cloud.uid.slice(0,12)+"…":"Habilita Anónimo en Authentication.");
 if(Cloud.mode==="online"){try{const F=Cloud.F,ref=F.ref(Cloud.db,base()+"/_diag");await F.set(ref,{ts:Date.now()});await F.remove(ref);add(true,"Escritura y borrado","Las reglas permiten guardar.");}catch(e){add(false,"Escritura denegada",(e.code||e.message)+" · publica database.rules.json");}}
 box.innerHTML=rows.join("");}
-window.loginGoogle=async function(){try{$("#pubAuth").value="google";$("#pubMailW").hidden=true;}catch(e){}const cfg=Cloud.cfg||FIREBASE_CONFIG;const ok=await connect(cfg,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:"google",interactive:true});try{diag();}catch(e){}return ok;};
+window.loginGoogle=async function(){const gateBtn=document.getElementById("institutionalLogin"),gateStatus=document.getElementById("institutionalStatus");if(gateBtn)gateBtn.disabled=true;if(gateStatus)gateStatus.textContent="Abriendo Google para verificar tu cuenta…";try{$("#pubAuth").value="google";$("#pubMailW").hidden=true;}catch(e){}const cfg=Cloud.cfg||FIREBASE_CONFIG;const ok=await connect(cfg,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:"google",interactive:true});if(gateBtn)gateBtn.disabled=false;if(gateStatus)gateStatus.textContent=ok?"Acceso verificado.":"No se pudo validar la cuenta. Inténtalo nuevamente con tu correo institucional.";try{diag();}catch(e){}return ok;};
+const institutionalLogin=document.getElementById("institutionalLogin");if(institutionalLogin)institutionalLogin.addEventListener("click",()=>window.loginGoogle());
 function initPub(){$("#pubGoogle").onclick=()=>loginGoogle();$("#bGoogle").onclick=()=>loginGoogle();$("#pubAuth").onchange=e=>$("#pubMailW").hidden=e.target.value!=="mail";
 $("#pubConnect").onclick=async()=>{const cfg=parseCfg($("#pubCfg").value);if(!cfg)return toast("warn","Pega un firebaseConfig válido.");if($("#pubDb").value.trim())cfg.databaseURL=$("#pubDb").value.trim();const b=$("#pubConnect");b.disabled=true;b.textContent="Conectando…";await connect(cfg,{ws:$("#pubWs").value,name:$("#pubName").value,role:$("#pubRole").value,authMode:$("#pubAuth").value,mail:$("#pubMail").value.trim(),pass:$("#pubPass").value,interactive:true});b.disabled=false;b.innerHTML=ic("cloud")+"Guardar y conectar";diag();};
 $("#pubTest").onclick=diag;$("#pubOff").onclick=disconnect;$("#pubWipe").onclick=wipeAll;}
@@ -2215,7 +2242,7 @@ initReg();initEval();initCal();initSeg();initEst();initCat();initPub();fillAsgSe
 const emb=FIREBASE_CONFIG&&FIREBASE_CONFIG.apiKey&&FIREBASE_CONFIG.projectId;
 if(emb&&location.hash!=="#admin"){const st=document.createElement("style");st.textContent='[data-tab="pub"],#bConnect2,#bGuide2,#pubDot{display:none!important}';document.head.appendChild(st);}
 if(emb){Cloud.cfg=FIREBASE_CONFIG;Cloud.ws=FIREBASE_CONFIG._sala||"CCNN-2026";$("#pubCfg").value=JSON.stringify(FIREBASE_CONFIG,null,2);connect(FIREBASE_CONFIG,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:"google"});}
-else if(saved&&saved.cfg&&saved.cfg.apiKey){Cloud.cfg=saved.cfg;Cloud.ws=saved.ws||"CCNN-2026";$("#pubCfg").value=JSON.stringify(saved.cfg,null,2);$("#pubWs").value=Cloud.ws;connect(saved.cfg,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:saved.authMode||"anon",mail:saved.mail});}
+else if(saved&&saved.cfg&&saved.cfg.apiKey){Cloud.cfg=saved.cfg;Cloud.ws=saved.ws||"CCNN-2026";$("#pubCfg").value=JSON.stringify(saved.cfg,null,2);$("#pubWs").value=Cloud.ws;connect(saved.cfg,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:"google",mail:saved.mail});}
 else setTimeout(()=>toast("info","Empieza por «Seguimiento → Asignaciones docentes»: allí defines qué docente da cada curso y materia."),900);
 addEventListener("beforeunload",()=>{if(Cloud.mode==="online"&&Cloud.uid){try{Cloud.F.remove(Cloud.F.ref(Cloud.db,base()+"/presence/"+enc(Cloud.uid)));}catch(e){}}});
 </script>
