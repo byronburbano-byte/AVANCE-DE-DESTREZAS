@@ -227,7 +227,7 @@ body.institutional-locked #institutionalGate{display:flex}
   <p>Esta plataforma es de uso exclusivo del personal de Hope Christian Academy. Inicia sesión con tu cuenta institucional de Google para continuar.</p>
   <div class="ig-domain">@hopeacademy.edu.ec</div>
   <button id="institutionalLogin" type="button">Continuar con Google</button>
-  <p id="institutionalStatus" aria-live="polite">Tu sesión será verificada antes de mostrar la plataforma.</p>
+  <p id="institutionalStatus" aria-live="polite">Preparando el acceso seguro de Google…</p>
   <div class="ig-foot">Si utilizas una cuenta personal, el acceso será rechazado.</div>
  </div>
 </div>
@@ -1513,7 +1513,7 @@ renderCloud();
 try{const A=await imp("app"),D=await imp("database");
 const app=A.getApps().length?A.getApps()[0]:A.initializeApp({apiKey:cfg.apiKey,authDomain:cfg.authDomain||cfg.projectId+".firebaseapp.com",databaseURL:dbURL,projectId:cfg.projectId,storageBucket:cfg.storageBucket,messagingSenderId:cfg.messagingSenderId,appId:cfg.appId});
 Cloud.F=D;Cloud.db=D.getDatabase(app);let u="u"+uid();
-try{const U=await imp("auth"),au=U.getAuth(app);
+try{const U=await imp("auth"),au=U.getAuth(app);Cloud.auth=au;Cloud.authSdk=U;
 if(true){try{
 const cur=await new Promise(r=>{const un=U.onAuthStateChanged(au,x=>{un();r(x);});});
 if(!cur||cur.isAnonymous){
@@ -2191,7 +2191,70 @@ add(Cloud.mode==="online","Conexión",Cloud.mode==="online"?"Sala "+Cloud.ws:"Pu
 add(!!Cloud.uid,"Autenticación",Cloud.uid?"uid "+Cloud.uid.slice(0,12)+"…":"Habilita Anónimo en Authentication.");
 if(Cloud.mode==="online"){try{const F=Cloud.F,ref=F.ref(Cloud.db,base()+"/_diag");await F.set(ref,{ts:Date.now()});await F.remove(ref);add(true,"Escritura y borrado","Las reglas permiten guardar.");}catch(e){add(false,"Escritura denegada",(e.code||e.message)+" · publica database.rules.json");}}
 box.innerHTML=rows.join("");}
-window.loginGoogle=async function(){const gateBtn=document.getElementById("institutionalLogin"),gateStatus=document.getElementById("institutionalStatus");if(gateBtn)gateBtn.disabled=true;if(gateStatus)gateStatus.textContent="Abriendo Google para verificar tu cuenta…";try{$("#pubAuth").value="google";$("#pubMailW").hidden=true;}catch(e){}const cfg=Cloud.cfg||FIREBASE_CONFIG;const ok=await connect(cfg,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:"google",interactive:true});if(gateBtn)gateBtn.disabled=false;if(gateStatus)gateStatus.textContent=ok?"Acceso verificado.":"No se pudo validar la cuenta. Inténtalo nuevamente con tu correo institucional.";try{diag();}catch(e){}return ok;};
+window.loginGoogle=function(){
+ const gateBtn=document.getElementById("institutionalLogin"),gateStatus=document.getElementById("institutionalStatus");
+ const finish=(text,ok)=>{if(gateBtn)gateBtn.disabled=false;if(gateStatus)gateStatus.textContent=text;if(!ok&&gateBtn)gateBtn.focus();try{diag();}catch(e){}};
+ try{$("#pubAuth").value="google";$("#pubMailW").hidden=true;}catch(e){}
+ const cfg=Cloud.cfg||FIREBASE_CONFIG;
+ const U=Cloud.authSdk,au=Cloud.auth;
+ if(!U||!au){
+   finish("Firebase todavía se está preparando. Espera unos segundos y vuelve a intentarlo.",false);
+   return false;
+ }
+ if(gateBtn)gateBtn.disabled=true;
+ if(gateStatus)gateStatus.textContent="Abriendo Google para verificar tu cuenta…";
+ const provider=new U.GoogleAuthProvider();
+ provider.setCustomParameters({hd:DOMINIO,prompt:"select_account"});
+ let popupTask;
+ try{
+   /* IMPORTANTE: abrir el popup directamente durante el clic del usuario,
+      antes de cualquier await, temporizador o importación dinámica. */
+   popupTask=U.signInWithPopup(au,provider);
+ }catch(error){
+   const code=String(error.code||error.message||"error");
+   finish("No se pudo abrir Google ("+code+").",false);
+   return false;
+ }
+ (async()=>{
+   try{
+     const credential=await popupTask;
+     const user=credential.user;
+     const email=String(user.email||"").trim().toLowerCase();
+     if(!email.endsWith("@"+DOMINIO)||!user.emailVerified){
+       await U.signOut(au);
+       Cloud.mode="local";Cloud.uid=null;renderCloud();
+       finish("Acceso rechazado. Debes utilizar una cuenta Google verificada @"+DOMINIO+".",false);
+       return;
+     }
+     if(!Cloud.me||Cloud.me.name==="Usuario"||!Cloud.me.name)Cloud.me={...(Cloud.me||{}),name:user.displayName||email,role:(Cloud.me&&Cloud.me.role)||"docente"};
+     const ok=await connect(cfg,{
+       ws:Cloud.ws||cfg._sala||"CCNN-2026",
+       name:Cloud.me.name,
+       role:Cloud.me.role,
+       authMode:"google",
+       interactive:false
+     });
+     if(ok)finish("Cuenta institucional verificada. Bienvenido/a.",true);
+     else finish("Google validó tu cuenta, pero no se pudo conectar con Realtime Database. Revisa las reglas y la conexión.",false);
+   }catch(error){
+     const code=String(error.code||error.message||"error");
+     const messages={
+       "auth/popup-closed-by-user":"Cerraste la ventana de Google antes de terminar.",
+       "auth/cancelled-popup-request":"Se canceló otra solicitud de acceso a Google.",
+       "auth/popup-blocked":"Chrome bloqueó la ventana. Permite ventanas emergentes para este sitio.",
+       "auth/unauthorized-domain":"El dominio de GitHub Pages no está autorizado en Firebase Authentication.",
+       "auth/operation-not-allowed":"El proveedor Google no está habilitado en Firebase Authentication.",
+       "auth/network-request-failed":"No se pudo conectar con Google. Comprueba tu conexión a internet.",
+       "auth/account-exists-with-different-credential":"Esta cuenta ya está registrada con otro método de acceso.",
+       "auth/too-many-requests":"Se realizaron demasiados intentos. Espera unos minutos."
+     };
+     Cloud.mode="local";Cloud.uid=null;renderCloud();
+     finish((messages[code]||("Error de autenticación: "+code+". Revisa la consola del navegador si necesitas más detalles.")),false);
+     console.error("Error de inicio de sesión HCA:",error);
+   }
+ })();
+ return true;
+};
 const institutionalLogin=document.getElementById("institutionalLogin");if(institutionalLogin)institutionalLogin.addEventListener("click",()=>window.loginGoogle());
 function initPub(){$("#pubGoogle").onclick=()=>loginGoogle();$("#bGoogle").onclick=()=>loginGoogle();$("#pubAuth").onchange=e=>$("#pubMailW").hidden=e.target.value!=="mail";
 $("#pubConnect").onclick=async()=>{const cfg=parseCfg($("#pubCfg").value);if(!cfg)return toast("warn","Pega un firebaseConfig válido.");if($("#pubDb").value.trim())cfg.databaseURL=$("#pubDb").value.trim();const b=$("#pubConnect");b.disabled=true;b.textContent="Conectando…";await connect(cfg,{ws:$("#pubWs").value,name:$("#pubName").value,role:$("#pubRole").value,authMode:$("#pubAuth").value,mail:$("#pubMail").value.trim(),pass:$("#pubPass").value,interactive:true});b.disabled=false;b.innerHTML=ic("cloud")+"Guardar y conectar";diag();};
