@@ -168,6 +168,15 @@ footer{max-width:1560px;margin:0 auto;padding:12px 18px 26px;display:flex;flex-w
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media print{body{background:#fff;color:#111}.bg,header,footer,.banner,.ob,.form,.toolbar,.filters,.views,.bulk,.tfoot,#toasts,#drawer,#scrim,#modalWrap,.c-check,.c-drag,.c-act,.subtabs,.scoretools,.catbar,.calbar,.exlist,.subjchips,#tip,.btn,.bicon{display:none!important}main{padding:0;max-width:none}.card{border:none;box-shadow:none;background:#fff;padding:0}.twrap,.mwrap,.gwrap{max-height:none;overflow:visible;border:none}table,.mtable,.gtable{min-width:0;font-size:10px}thead th,.mtable th,.gtable th{position:static;background:#eee;color:#333}tbody td,.mtable td,.gtable td{border-bottom:1px solid #ccc;color:#111}.mtable th.stu,.mtable td.stu,.gtable th.stu,.gtable td.stu{position:static;background:#fff;color:#111}.clamp2,.dcard p{-webkit-line-clamp:unset;display:block;color:#333}.chip,.code,.badge,.lvl,.mcell,.justbox{border:1px solid #999;background:#fff;color:#111}.bar{background:#ddd}.bar i{background:#0d9488;box-shadow:none}.avatar{display:none}.ginp{border:none;background:#fff;color:#111}.charts{display:block}.chartcard{page-break-inside:avoid;margin-bottom:12px}#printHead{display:block;margin-bottom:14px;border-bottom:3px solid #0d9488;padding-bottom:10px}#printHead h1{font:800 18px var(--fd)}#printHead p{font-size:12px;color:#444;margin-top:4px}@page{margin:12mm}}
 .obacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.obacts .btn .ic{width:13px;height:13px}
+.pub-hero{padding:22px 24px;background:linear-gradient(135deg,rgba(13,148,136,.18),rgba(37,99,235,.18));border:1px solid var(--line2);border-radius:18px;margin-bottom:18px;position:relative;overflow:hidden}
+.pub-hero::before{content:"";position:absolute;inset:0;background:radial-gradient(400px 200px at 10% 0%,rgba(45,212,191,.15),transparent 60%),radial-gradient(400px 200px at 100% 100%,rgba(96,165,250,.12),transparent 60%);pointer-events:none}
+.pub-hero h2{font:800 22px var(--fd);margin-bottom:6px;display:flex;align-items:center;gap:10px;position:relative}
+.pub-hero h2 .ic{width:28px;height:28px;color:var(--teal)}
+.pub-hero p{font-size:13.5px;color:var(--mut);line-height:1.6;position:relative;max-width:900px}
+.pub-hero b{color:var(--teal)}
+.pub-section{margin-bottom:18px}
+.pub-section h3{font:700 15px var(--fd);margin-bottom:12px;display:flex;align-items:center;gap:9px;color:var(--tx)}
+.pub-section h3 .ic{color:var(--teal);width:20px;height:20px}
 
 /* ===== Capa de diseño v2: tema claro + panel Inicio ===== */
 html[data-theme="light"]{--bg:#f3f6fb;--s1:#fff;--s2:#f3f6fb;--s3:#e8eef6;--line:#dbe4ef;--line2:#c5d3e3;--tx:#14233a;--mut:#5b6e86;--teal:#0d9488;--blue:#2563eb;--sky:#0284c7;--lime:#65a30d;--green:#16a34a;--amber:#d97706;--orange:#ea580c;--pink:#db2777;--violet:#7c3aed;--ok:#16a34a;--warn:#b45309;--dan:#dc2626;--info:#2563eb}
@@ -384,16 +393,23 @@ body.institutional-locked #institutionalGate{display:flex}
   <details class="card cslist"><summary>36 códigos de Estudios Sociales hallados en la sección Science del documento — excluidos del catálogo CCNN</summary><div class="codes" id="csCodes"></div></details>
   <div class="audnote" id="audNote"></div>
  </section>
- <section id="tab-pub" hidden>
-  <div class="card tcard" style="margin-bottom:14px">
-   <h2><span id="pubIc"></span>Publicación en línea · Firebase Hosting y GitHub Pages</h2>
-   <p style="font-size:12.5px;color:var(--mut);margin-bottom:13px">Un solo archivo HTML. Súbelo a Firebase Hosting o GitHub Pages y conéctalo a Realtime Database: los docentes editan el mismo documento en línea y vicerrectoría lo revisa en tiempo real. <b style="color:var(--teal)">La aplicación no trae datos inventados</b>: solo el catálogo curricular oficial y la lista de docentes; los cursos, materias y estudiantes los registras tú.</p>
-   <div class="kpis" id="pubStatus"></div>
+<section id="tab-pub" hidden>
+<div class="pub-hero">
+<h2><span id="pubIc"></span>Publicación en línea · Firebase Hosting y GitHub Pages</h2>
+<p>Un solo archivo HTML. Súbelo a Firebase Hosting o GitHub Pages y conéctalo a Realtime Database: los docentes editan el mismo documento en línea y vicerrectoría lo revisa en tiempo real. <b>La aplicación no trae datos inventados</b>: solo el catálogo curricular oficial y la lista de docentes; los cursos, materias y estudiantes los registras tú.</p>
+</div>
+<div class="pub-section">
+<h3><span id="pubStatusIc"></span>Estado de la conexión</h3>
+<div class="kpis" id="pubStatus"></div>
+</div>
+<div class="pub-section">
+<h3><span id="cfgIc"></span>Configuración</h3>
+<div class="card" style="padding:18px">
    <div class="grid2">
     <div class="field"><label class="lbl">Configuración de Firebase (pega el firebaseConfig de la consola)</label><textarea class="inp code" id="pubCfg" spellcheck="false" placeholder='{"apiKey":"AIza...","authDomain":"mi-colegio.firebaseapp.com","databaseURL":"https://mi-colegio-default-rtdb.firebaseio.com","projectId":"mi-colegio","appId":"1:123:web:abc"}'></textarea></div>
     <div>
      <div class="field"><label class="lbl">URL de Realtime Database</label><input class="inp" id="pubDb" placeholder="https://mi-colegio-default-rtdb.firebaseio.com"></div>
-     <div class="field"><label class="lbl">Sala / institución (quienes usen esta sala comparten datos)</label><input class="inp" id="pubWs" value="CCNN-2026"></div>
+     <div class="field"><label class="lbl">Sala / institución (quienes usen esta sala comparten datos)</label><input class="inp" id="pubWs" value="Seguimiento-Académico"></div>
      <div class="grid2"><div class="field"><label class="lbl">Tu nombre</label><input class="inp" id="pubName" placeholder="Ej.: Nancy Maldonado"></div><div class="field"><label class="lbl">Rol (etiqueta, no restringe edición)</label><select class="sel" id="pubRole"><option value="docente">Docente</option><option value="revision">Vicerrectoría</option><option value="admin">Coordinación</option></select></div></div>
      <div class="field"><label class="lbl">Acceso</label><select class="sel" id="pubAuth"><option value="google">Google · correo institucional (recomendado)</option><option value="mail">Correo y contraseña</option><option value="anon">Anónimo con nombre</option></select></div>
      <div class="grid2" id="pubMailW" hidden><div class="field"><label class="lbl">Correo</label><input class="inp" id="pubMail" type="email"></div><div class="field"><label class="lbl">Contraseña</label><input class="inp" id="pubPass" type="password" placeholder="mínimo 6 caracteres"></div></div>
@@ -401,12 +417,24 @@ body.institutional-locked #institutionalGate{display:flex}
    </div>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="pubGoogle" style="width:auto;padding:11px 18px">Iniciar sesión con Google</button><button class="btn bprim" id="pubConnect" style="width:auto;padding:11px 18px"></button><button class="btn" id="pubTest"></button><button class="btn" id="pubOff"></button><button class="btn bdan" id="pubWipe"></button></div>
    <div id="pubDiagBox" style="margin-top:13px"></div>
-  </div>
-  <div class="card tcard" style="margin-bottom:14px"><h2><span id="filesIc"></span>Archivos listos para subir</h2><div id="pubFiles"></div></div>
-  <div class="steps" id="pubGuide"></div>
-  <div class="card tcard" style="margin-top:14px"><h2><span id="rulesIc"></span>Reglas de seguridad recomendadas</h2><div class="cmd" id="rulesBox"></div>
-   <div class="audnote">Los datos viven en <b>ccnn/{sala}</b>. El catálogo curricular va dentro del HTML. Cada escritura queda firmada con nombre y rol en el registro de actividad, y la presencia muestra quién está conectado.</div></div>
- </section>
+</div>
+</div>
+<div class="pub-section">
+<h3><span id="filesIc"></span>Archivos listos para subir</h3>
+<div id="pubFiles"></div>
+</div>
+<div class="pub-section">
+<h3><span id="stepsIc"></span>Guía paso a paso</h3>
+<div class="steps" id="pubGuide"></div>
+</div>
+<div class="pub-section">
+<div class="card" style="padding:18px">
+<h3 style="font:700 15px var(--fd);margin-bottom:12px;display:flex;align-items:center;gap:9px"><span id="rulesIc"></span>Reglas de seguridad recomendadas</h3>
+<div class="cmd" id="rulesBox"></div>
+<div class="audnote" style="margin-top:14px">Los datos viven en <b>ccnn/{sala}</b>. El catálogo curricular va dentro del HTML. Cada escritura queda firmada con nombre y rol en el registro de actividad, y la presencia muestra quién está conectado.</div>
+</div>
+</div>
+</section>
 </main>
 <footer><span class="grow" id="footInfo">Gestión Académica por Destrezas · sin datos de ejemplo · todo editable y eliminable</span><button class="btn" id="bJson2">Respaldo JSON</button><button class="btn" id="bImp2">Importar</button><button class="btn bdan" id="bWipe">Borrar todos los datos</button><div class="fcred"><img id="fLogo" alt="Hope Christian Academy"><div><b>Hope Christian Academy</b> · Plataforma académica creada por <b>Mr. Byron Burbano</b>, Coordinador Académico de Superior y Bachillerato · para uso de toda la institución<em>«Todo lo que hagan, háganlo de corazón, como para el Señor» · Colosenses 3:23</em></div></div></footer>
 <div id="scrim"></div><aside id="drawer"></aside>
@@ -1497,7 +1525,7 @@ const base=()=>"ccnn/"+enc(Cloud.ws);
 function hydrate(v){S.asg=vals(v.asg);S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
 const now=Date.now();Cloud.peers=Object.entries(v.presence||{}).filter(([id,p])=>p&&now-(p.ts||0)<120000).map(([id,p])=>({id,...p}));buildCatalog();}
 function renderCloud(){const on=Cloud.mode==="online",c=on?(Cloud.connected?"#34d399":"#fbbf24"):"#fbbf24",chip=$("#cloudChip");chip.style.setProperty("--cc",c);chip.querySelector("span").textContent=on?(Cloud.connected?"En línea · "+Cloud.ws:"Reconectando…"):"Sin conexión";chip.setAttribute("data-tip",on?`Sala ${Cloud.ws} · ${Cloud.me.name||"sin nombre"} · ${Cloud.me.role}`:"Los cambios se guardan solo en este navegador");
-$("#bCloudWarn").hidden=on;$("#pubDot").hidden=on;$("#brandSub").textContent=on?"Sala "+Cloud.ws+" · tiempo real":"Superior y Bachillerato";
+$("#bCloudWarn").hidden=on;$("#pubDot").hidden=on;$("#brandSub").textContent=on?"Sala "+Cloud.ws+"Seguimiento académico · tiempo real":"Superior y Bachillerato";
 $("#peers").innerHTML=Cloud.peers.slice(0,5).map(p=>`<span style="--ac:${avColor(p.id)}" data-tip="${esc(p.name||"Usuario")} · ${esc(p.role||"")} · ${esc(p.tab||"")}">${initials(p.name)}</span>`).join("")+(Cloud.peers.length>5?`<span style="--ac:#8fa9b6">+${Cloud.peers.length-5}</span>`:"");
 $("#footInfo").textContent=on?`Sala ${Cloud.ws} · ${Cloud.peers.length} conectado(s) · datos en Firebase Realtime Database`:"Modo local · conecta Firebase para trabajo en línea · todo editable y eliminable";
 if(S.tab==="pub")renderPub();}
