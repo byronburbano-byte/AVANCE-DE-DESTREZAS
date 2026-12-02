@@ -1525,9 +1525,9 @@ const base=()=>"ccnn/"+enc(Cloud.ws);
 function hydrate(v){S.asg=vals(v.asg);S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
 const now=Date.now();Cloud.peers=Object.entries(v.presence||{}).filter(([id,p])=>p&&now-(p.ts||0)<120000).map(([id,p])=>({id,...p}));buildCatalog();}
 function renderCloud(){const on=Cloud.mode==="online",c=on?(Cloud.connected?"#34d399":"#fbbf24"):"#fbbf24",chip=$("#cloudChip");chip.style.setProperty("--cc",c);chip.querySelector("span").textContent=on?(Cloud.connected?"En línea · "+Cloud.ws:"Reconectando…"):"Sin conexión";chip.setAttribute("data-tip",on?`Sala ${Cloud.ws} · ${Cloud.me.name||"sin nombre"} · ${Cloud.me.role}`:"Los cambios se guardan solo en este navegador");
-$("#bCloudWarn").hidden=on;$("#pubDot").hidden=on;$("#brandSub").textContent=on?"Sala "+Cloud.ws+"Seguimiento académico · tiempo real":"Superior y Bachillerato";
+$("#bCloudWarn").hidden=on;$("#pubDot").hidden=on;$("#brandSub").textContent=on?"Seguimiento Académico · tiempo real":"Superior y Bachillerato";
 $("#peers").innerHTML=Cloud.peers.slice(0,5).map(p=>`<span style="--ac:${avColor(p.id)}" data-tip="${esc(p.name||"Usuario")} · ${esc(p.role||"")} · ${esc(p.tab||"")}">${initials(p.name)}</span>`).join("")+(Cloud.peers.length>5?`<span style="--ac:#8fa9b6">+${Cloud.peers.length-5}</span>`:"");
-$("#footInfo").textContent=on?`Sala ${Cloud.ws} · ${Cloud.peers.length} conectado(s) · datos en Firebase Realtime Database`:"Modo local · conecta Firebase para trabajo en línea · todo editable y eliminable";
+$("#footInfo").textContent=on?`Sala Seguimiento Académico · ${Cloud.peers.length} conectado(s) · datos en Firebase Realtime Database`:"Modo local · conecta Firebase para trabajo en línea · todo editable y eliminable";
 if(S.tab==="pub")renderPub();}
 const DOMINIO="hopeacademy.edu.ec";
 const FBV="10.12.2",FBB="https://www.gstatic.com/firebasejs/"+FBV+"/";let FBsrc=null;
