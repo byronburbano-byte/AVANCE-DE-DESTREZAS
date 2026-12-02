@@ -18,7 +18,16 @@ jobs:
 
       - name: Inyectar clave de Firebase
         run: |
-          sed -i 's/OCULTA/${{ secrets.FIREBASE_API_KEY }}/g' index.html
+          python -c "
+          import os
+          with open('index.html', 'r') as f:
+              content = f.read()
+          content = content.replace('OCULTA', os.environ['FIREBASE_API_KEY'])
+          with open('index.html', 'w') as f:
+              f.write(content)
+          "
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
 
       - name: Subir artefacto
         uses: actions/upload-pages-artifact@v3
