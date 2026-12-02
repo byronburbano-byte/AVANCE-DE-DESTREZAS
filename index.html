@@ -1529,7 +1529,7 @@ $("#bCloudWarn").hidden=on;$("#pubDot").hidden=on;$("#brandSub").textContent=on?
 $("#peers").innerHTML=Cloud.peers.slice(0,5).map(p=>`<span style="--ac:${avColor(p.id)}" data-tip="${esc(p.name||"Usuario")} · ${esc(p.role||"")} · ${esc(p.tab||"")}">${initials(p.name)}</span>`).join("")+(Cloud.peers.length>5?`<span style="--ac:#8fa9b6">+${Cloud.peers.length-5}</span>`:"");
 $("#footInfo").textContent=on?`Sala Seguimiento Académico · ${Cloud.peers.length} conectado(s) · datos en Firebase Realtime Database`:"Modo local · conecta Firebase para trabajo en línea · todo editable y eliminable";
 if(S.tab==="pub")renderPub();}
-const DOMINIO="hopeacademy.edu.ec";
+const DOMINIO="byronburbano-byte.github.io";
 const FBV="10.12.2",FBB="https://www.gstatic.com/firebasejs/"+FBV+"/";let FBsrc=null;
 const imp=async n=>{if(FBsrc!=="jsd"){try{const m=await import(FBB+"firebase-"+n+".js");FBsrc="gs";return m;}catch(e){if(FBsrc==="gs")throw e;FBsrc="jsd";}}return import("https://cdn.jsdelivr.net/npm/firebase@"+FBV+"/"+n+"/+esm");};
 async function connect(cfg,opts){cfg=cfg||{};if(!cfg.apiKey||!cfg.projectId){toast("warn","Falta apiKey o projectId.");return false;}
