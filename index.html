@@ -1545,7 +1545,7 @@ if(true){try{
 const cur=await new Promise(r=>{const un=U.onAuthStateChanged(au,x=>{un();r(x);});});
 if(!cur||cur.isAnonymous){
 if(!opts.interactive){Cloud.mode="local";renderCloud();toast("warn","Pulsa «Iniciar sesión con Google» e ingresa con tu correo @"+DOMINIO+".");return false;}
-const gp=new U.GoogleAuthProvider();gp.setCustomParameters({hd:DOMINIO,prompt:"select_account"});await U.signInWithRedirect(au,gp);}
+const gp=new U.GoogleAuthProvider();gp.setCustomParameters({hd:DOMINIO,prompt:"select_account"});await U.signInWithPopup(au,gp);}
 const cu=au.currentUser,em=String(cu.email||"").toLowerCase();
 if(!em.endsWith("@"+DOMINIO)||cu.emailVerified===false){await U.signOut(au);Cloud.mode="local";renderCloud();toast("dan","Solo se permite Google con el correo institucional @"+DOMINIO+".");return false;}
 u=cu.uid;if(Cloud.me.name==="Usuario"||!Cloud.me.name)Cloud.me.name=cu.displayName||em;
