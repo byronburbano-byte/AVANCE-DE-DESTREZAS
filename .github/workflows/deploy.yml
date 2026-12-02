@@ -16,6 +16,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Limpiar CNAME viejo
+        run: rm -f CNAME
+
       - name: Inyectar clave de Firebase
         run: |
           python -c "
