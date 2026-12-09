@@ -923,28 +923,35 @@ push(p,{action:"Eliminó justificaciones",detail:ids.length});renderAll();
 toast("dan",ids.length+" justificación(es) eliminada(s)",{label:"Deshacer",fn:()=>{const q={};list.forEach(j=>{S.justs.push(j);q["justs/"+j.id]=j;});push(q);renderAll();}});});}
 /* ===== planificación ===== */
 function openPlan(p){const ed=!!p;let asgId=ed?(S.asg.find(a=>a.curso===p.curso&&a.materia===p.materia&&a.anio===p.anio)||{}).id||"":($("#sgCurso").value?(S.asg.find(a=>a.curso===$("#sgCurso").value&&(!$("#sgMateria").value||a.materia===$("#sgMateria").value))||{}).id||"":"");
-let parcial=ed?p.parcial:+($("#sgParcial").value||1),codes=new Set(ed?p.codes||[]:[]),q="";
-modal(`<h3>${ic("plan")}${ed?"Editar planificación":"Planificar destrezas del parcial"}</h3><p class="sub">Define qué destrezas se trabajarán. Sobre esta lista se calcula la cobertura y se exige justificar lo no visto.</p>
-<div class="grid2"><div class="field"><label class="lbl">Asignación <i>*</i></label><select class="sel" id="plAsg"><option value="">Seleccione...</option>${asgOptions(asgId)}</select></div><div class="field"><label class="lbl">Parcial <i>*</i></label><select class="sel" id="plPar">${[1,2,3,4,5,6].map(x=>`<option ${x===parcial?"selected":""}>${x}</option>`).join("")}</select></div></div>
+let parcial=ed?p.parcial:+($("#sgParcial").value||1),codes=new Set(),q="",current=null;
+const drafts=new Map();
+const contextKey=()=>JSON.stringify([asgId,parcial]);
+const storedPlan=()=>{const a=asgById(asgId);return a?S.plans.find(x=>x.anio===a.anio&&Number(x.parcial)===parcial&&x.curso===a.curso&&x.materia===a.materia)||null:null;};
+const contextData=()=>drafts.get(contextKey())||{codes:current?.codes||[],obs:current?.obs||""};
+current=storedPlan();codes=new Set(contextData().codes);
+modal(`<h3>${ic("plan")}${ed?"Editar planificación":"Planificar destrezas del parcial"}</h3><p class="sub">Cada parcial tiene su propia planificación. Puedes volver a seleccionar una destreza de otro parcial sin alterar su registro.</p>
+<div class="grid2"><div class="field"><label class="lbl">Asignación <i>*</i></label><select class="sel" id="plAsg"><option value="">Seleccione...</option>${asgOptions(asgId)}</select></div><div class="field"><label class="lbl">Parcial <i>*</i></label><select class="sel" id="plPar">${[1,2].map(q=>`<optgroup label="Quimestre ${q}">${[1,2,3].map(n=>{const x=(q-1)*3+n;return `<option value="${x}" ${x===parcial?"selected":""}>Q${q} · Parcial ${n}${q===2?" (P"+x+" anual)":""}</option>`;}).join("")}</optgroup>`).join("")}</select></div></div>
 <div class="field"><label class="lbl">Destrezas <i>*</i> <span class="badge info" id="plCount">${codes.size}</span></label><input class="inp" id="plQ" placeholder="Buscar destreza…"><div class="picklist" id="plList"></div>
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" id="plAll">Seleccionar visibles</button><button type="button" class="btn sm" id="plNone">Limpiar</button><button type="button" class="btn sm" id="plPrev">Copiar parcial anterior</button></div></div>
-<div class="field"><label class="lbl">Observación general del parcial (para vicerrectoría)</label><textarea class="inp" id="plObs" placeholder="Contexto del parcial: jornadas institucionales, acuerdos de área, etc.">${esc(ed?p.obs||"":"")}</textarea></div>
-<div class="mfoot"><button class="btn bprim" id="plOk">${ic("save")}${ed?"Guardar cambios":"Guardar planificación"}</button>${ed?`<button class="btn bdan" id="plDel">${ic("trash")}Eliminar</button>`:""}<button class="btn" id="plNo">Cancelar</button></div>`,true);
+<div class="field"><label class="lbl">Observación general del parcial (para vicerrectoría)</label><textarea class="inp" id="plObs" placeholder="Contexto del parcial: jornadas institucionales, acuerdos de área, etc.">${esc(contextData().obs)}</textarea></div>
+<div class="mfoot"><button class="btn bprim" id="plOk">${ic("save")}${current?"Guardar cambios":"Guardar planificación"}</button><button class="btn bdan" id="plDel" ${current?"":"hidden"}>${ic("trash")}Eliminar</button><button class="btn" id="plNo">Cancelar</button></div>`,true);
 const draw=()=>{const a=asgById(asgId),items=a?destFor(a.materia,a.curso):[],l=q?items.filter(d=>(d.code+" "+d.text).toLowerCase().includes(q)):items;
 $("#plList").innerHTML=l.map(d=>`<div class="pickitem ${codes.has(d.code)?"on":""}" data-pl="${d.code}"><input type="checkbox" ${codes.has(d.code)?"checked":""}><span class="code">${d.code}</span><p>${esc(d.text)}</p></div>`).join("")||'<div class="cbcount" style="padding:12px">Selecciona una asignación.</div>';$("#plCount").textContent=codes.size;};
-draw();$("#plAsg").onchange=e=>{asgId=e.target.value;codes=new Set();draw();};$("#plPar").onchange=e=>parcial=+e.target.value;
+const remember=()=>drafts.set(contextKey(),{codes:[...codes],obs:$("#plObs").value});
+const loadContext=()=>{current=storedPlan();const d=contextData();codes=new Set(d.codes);$("#plObs").value=d.obs;$("#plOk").innerHTML=ic("save")+(current?"Guardar cambios":"Guardar planificación");$("#plDel").hidden=!current;draw();};
+draw();$("#plAsg").onchange=e=>{remember();asgId=e.target.value;loadContext();};$("#plPar").onchange=e=>{remember();parcial=+e.target.value;loadContext();};
 $("#plQ").oninput=e=>{q=e.target.value.trim().toLowerCase();draw();};
 $("#plList").onclick=e=>{const it=e.target.closest("[data-pl]");if(!it)return;const c=it.dataset.pl;codes.has(c)?codes.delete(c):codes.add(c);draw();};
 $("#plAll").onclick=()=>{const a=asgById(asgId);if(!a)return;const items=destFor(a.materia,a.curso);(q?items.filter(d=>(d.code+" "+d.text).toLowerCase().includes(q)):items).forEach(d=>codes.add(d.code));draw();};
 $("#plNone").onclick=()=>{codes=new Set();draw();};
-$("#plPrev").onclick=()=>{const a=asgById(asgId);if(!a)return toast("warn","Selecciona la asignación.");const prev=S.plans.find(x=>x.anio===a.anio&&x.parcial===parcial-1&&x.curso===a.curso&&x.materia===a.materia);if(!prev)return toast("warn","No hay planificación del parcial anterior.");codes=new Set(prev.codes);draw();toast("ok","Copiadas "+codes.size+" destrezas.");};
+$("#plPrev").onclick=()=>{const a=asgById(asgId);if(!a)return toast("warn","Selecciona la asignación.");const prev=S.plans.find(x=>x.anio===a.anio&&x.parcial===parcial-1&&x.curso===a.curso&&x.materia===a.materia);if(!prev)return toast("warn","No hay planificación del parcial anterior.");(prev.codes||[]).forEach(c=>codes.add(c));draw();toast("ok","Destrezas del parcial anterior añadidas a la selección actual.");};
 $("#plNo").onclick=closeModal;
 $("#plOk").onclick=()=>{const a=asgById(asgId);if(!a)return toast("warn","Selecciona la asignación.");if(!codes.size)return toast("warn","Selecciona al menos una destreza.");
-const dup=S.plans.find(x=>x.anio===a.anio&&x.parcial===parcial&&x.curso===a.curso&&x.materia===a.materia&&(!ed||x.id!==p.id));if(dup)return toast("warn","Ya existe una planificación para ese parcial.",{label:"Editar",fn:()=>{closeModal();openPlan(dup);}});
-const o={id:ed?p.id:uid(),anio:a.anio,parcial,curso:a.curso,materia:a.materia,docente:a.docente,codes:[...codes],obs:$("#plObs").value.trim(),ts:ed?p.ts:Date.now(),upd:Date.now(),by:Cloud.me.name};
-if(ed){const i=S.plans.findIndex(x=>x.id===p.id);S.plans[i]=o;}else S.plans.push(o);
-push({["plans/"+o.id]:o},{action:ed?"Editó planificación":"Creó planificación",detail:a.curso+" · P"+parcial+" · "+codes.size});closeModal();renderAll();toast("ok","Planificación guardada.");};
-if($("#plDel"))$("#plDel").onclick=()=>{closeModal();delPlans([p.id]);};}
+const target=storedPlan();
+const o={id:target?target.id:uid(),anio:a.anio,parcial,curso:a.curso,materia:a.materia,docente:a.docente,codes:[...codes],obs:$("#plObs").value.trim(),ts:target?target.ts:Date.now(),upd:Date.now(),by:Cloud.me.name};
+if(target){const i=S.plans.findIndex(x=>x.id===target.id);S.plans[i]=o;}else S.plans.push(o);
+push({["plans/"+o.id]:o},{action:target?"Editó planificación":"Creó planificación",detail:a.curso+" · P"+parcial+" · "+codes.size});closeModal();renderAll();toast("ok","Planificación guardada.");};
+$("#plDel").onclick=()=>{const target=storedPlan();if(!target)return;closeModal();delPlans([target.id]);};}
 function delPlans(ids){const list=S.plans.filter(p=>ids.includes(p.id));if(!list.length)return;
 confirmDel(ids.length>1?"Eliminar "+ids.length+" planificaciones":"Eliminar planificación",`${esc(list[0].curso)} · ${subjById(list[0].materia).name} · P${list[0].parcial}. Las justificaciones y registros existentes se conservan; la cobertura deja de calcularse sobre esta lista.`,()=>{
 const p={};ids.forEach(id=>{const i=S.plans.findIndex(x=>x.id===id);if(i>-1)S.plans.splice(i,1);p["plans/"+id]=null;SEL.plan.delete(id);});push(p,{action:"Eliminó planificaciones",detail:ids.length});renderAll();
