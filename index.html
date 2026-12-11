@@ -532,7 +532,20 @@ function saveLocal(){try{localStorage.setItem(LOCAL,JSON.stringify(serialize()))
 function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LOCAL)||"null");if(d){Object.assign(S,{asg:d.asg||[],students:d.students||[],plans:d.plans||[],justs:d.justs||[],rows:d.rows||[],exams:d.exams||[],ovr:d.ovr||{},custom:d.custom||[],views:d.views||[],reviews:d.reviews||{}});return true;}}catch(e){}return false;}
 function payloadAll(){const o={};["asg","rows","exams","plans","justs","students","custom","views"].forEach(k=>{const m={};S[k].forEach(x=>{if(x&&x.id)m[x.id]=x;});o[k]=m;});o.ovr={};Object.entries(S.ovr).forEach(([k,v])=>o.ovr[enc(k)]=v);o.reviews=S.reviews||{};o.meta={sala:Cloud.ws,updated:Date.now()};return o;}
 async function push(paths,log){if(Cloud.mode!=="online"){saveLocal();if(log)S.activity.unshift({...log,who:Cloud.me.name||"Local",role:Cloud.me.role,ts:Date.now()}),S.activity=S.activity.slice(0,80);return;}
-try{Cloud.lastWrite=Date.now();const F=Cloud.F;await F.update(F.ref(Cloud.db,base()),paths);if(log)await F.push(F.ref(Cloud.db,base()+"/activity"),{...log,who:Cloud.me.name||"Anónimo",role:Cloud.me.role,uid:Cloud.uid||"",ts:Date.now()});}
+try{Cloud.lastWrite=Date.now();const F=Cloud.F, teacher=Cloud.me.role==="docente";
+const tag=record=>{
+  const matches=S.asg.filter(a=>["curso","materia","anio","docente"].every(k=>a[k]===record[k]));
+  const assignment=matches.find(a=>a.id===record.assignmentId)||(matches.length===1?matches[0]:null);
+  if(!assignment&&teacher)throw new Error("El registro necesita una asignaci\u00f3n v\u00e1lida.");
+  return {...record,assignmentId:assignment?.id||null};
+};
+const updates=Object.fromEntries(Object.entries(paths).map(([path,value])=>{
+  const [collection,id,...rest]=path.split("/");
+  if(teacher&&!SCOPED.includes(collection))throw new Error("Acci\u00f3n reservada a autoridades.");
+  if(!SCOPED.includes(collection)||rest.length||!value)return [path,value];
+  return [path,id?tag(value):Object.fromEntries(Object.entries(value).map(([key,record])=>[key,tag(record)]))];
+}));
+await F.update(F.ref(Cloud.db,base()),updates);if(log&&!teacher)await F.push(F.ref(Cloud.db,base()+"/activity"),{...log,who:Cloud.me.name||"Anónimo",role:Cloud.me.role,uid:Cloud.uid||"",ts:Date.now()});}
 catch(e){toast("dan","No se pudo guardar en la nube: "+(e.code||e.message));}}
 const base=()=>"ccnn/"+enc(Cloud.ws);
 function hydrate(v){S.asg=vals(v.asg);S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
@@ -543,6 +556,8 @@ $("#peers").innerHTML=Cloud.peers.slice(0,5).map(p=>`<span style="--ac:${avColor
 $("#footInfo").textContent=on?`Sala Seguimiento Académico · ${Cloud.peers.length} conectado(s) · datos en Firebase Realtime Database`:"Modo local · conecta Firebase para trabajo en línea · todo editable y eliminable";
 if(S.tab==="pub")renderPub();}
 const DOMINIO="hopeacademy.edu.ec";
+const STAFF={"principal@hopeacademy.edu.ec":"rector","viceprincipal@hopeacademy.edu.ec":"vicerrector","byron.burbano@hopeacademy.edu.ec":"coordinacion","dayana.vera@hopeacademy.edu.ec":"coordinacion"};
+const SCOPED=["rows","plans","exams","justs"];
 const FBV="10.12.2",FBB="https://www.gstatic.com/firebasejs/"+FBV+"/";let FBsrc=null;
 const imp=async n=>{if(FBsrc!=="jsd"){try{const m=await import(FBB+"firebase-"+n+".js");FBsrc="gs";return m;}catch(e){if(FBsrc==="gs")throw e;FBsrc="jsd";}}return import("https://cdn.jsdelivr.net/npm/firebase@"+FBV+"/"+n+"/+esm");};
 async function connect(cfg,opts){cfg=cfg||{};if(!cfg.apiKey||!cfg.projectId){toast("warn","Falta apiKey o projectId.");return false;}
@@ -561,29 +576,57 @@ if(!opts.interactive){Cloud.mode="local";renderCloud();toast("warn","Pulsa «Ini
 const gp=new U.GoogleAuthProvider();gp.setCustomParameters({hd:DOMINIO,prompt:"select_account"});await U.signInWithPopup(au,gp);}
 const cu=au.currentUser,em=String(cu.email||"").toLowerCase();
 if(!em.endsWith("@"+DOMINIO)||cu.emailVerified===false){await U.signOut(au);Cloud.mode="local";renderCloud();toast("dan","Solo se permite Google con el correo institucional @"+DOMINIO+".");return false;}
-u=cu.uid;if(Cloud.me.name==="Usuario"||!Cloud.me.name)Cloud.me.name=cu.displayName||em;
+u=cu.uid;Cloud.me={email:em,name:cu.displayName||em,role:Object.hasOwn(STAFF,em)?STAFF[em]:"docente"};
 }catch(er){const c=String(er.code||er.message);Cloud.mode="local";renderCloud();toast("warn",c.includes("popup-closed")||c.includes("cancelled-popup")?"Cerraste la ventana de Google antes de terminar.":c.includes("popup-blocked")?"El navegador bloqueó la ventana. Permite ventanas emergentes e inténtalo otra vez.":c.includes("operation-not-allowed")?"Habilita Google en Firebase Authentication → Método de acceso.":c.includes("unauthorized-domain")?"Autoriza el dominio "+location.hostname+" en Firebase Auth.":"No se pudo iniciar sesión ("+c+").");return false;}}
 else if((opts.authMode||"anon")==="mail"&&opts.mail){try{await U.signInWithEmailAndPassword(au,opts.mail,opts.pass);}catch(er){if(String(er.code).includes("user-not-found")||String(er.code).includes("invalid-credential"))await U.createUserWithEmailAndPassword(au,opts.mail,opts.pass);else throw er;}u=au.currentUser.uid;}
 else u=(await U.signInAnonymously(au)).user.uid;}
 catch(er){const c=String(er.code||er.message);Cloud.mode="local";Cloud.uid=null;renderCloud();toast("dan",c.includes("operation-not-allowed")?"Habilita Google en Firebase Authentication → Método de acceso.":c.includes("unauthorized-domain")?"Autoriza el dominio "+location.hostname+" en Firebase Auth.":"No se pudo verificar tu cuenta institucional ("+c+").");return false;}
-Cloud.uid=u;Cloud.mode="online";document.body.classList.remove("institutional-locked");const gate=document.getElementById("institutionalGate");if(gate)gate.setAttribute("aria-hidden","true");
+if(!Cloud.me.email)throw new Error("Usa tu cuenta institucional de Google.");
+hydrate({});Cloud.uid=u;Cloud.mode="online";document.body.classList.remove("institutional-locked");const gate=document.getElementById("institutionalGate");if(gate)gate.setAttribute("aria-hidden","true");
 const pr=D.ref(Cloud.db,base()+"/presence/"+enc(u));D.set(pr,{name:Cloud.me.name,role:Cloud.me.role,tab:S.tab,ts:Date.now()});D.onDisconnect(pr).remove();
 clearInterval(Cloud.hb);Cloud.hb=setInterval(()=>{if(Cloud.mode==="online")D.update(pr,{ts:Date.now(),tab:S.tab}).catch(()=>{});},25000);
 D.onValue(D.ref(Cloud.db,".info/connected"),s=>{Cloud.connected=!!s.val();renderCloud();});
 Cloud.unsub.forEach(f=>{try{f();}catch(e){}});Cloud.unsub=[];let first=true,rt=null;
-Cloud.unsub.push(D.onValue(D.ref(Cloud.db,base()),snap=>{const v=snap.val()||{};if(first){first=false;if(!v.asg&&!v.rows&&!v.students){hydrate({});renderAll();toast("info","Sala vacía y lista. Empieza creando las asignaciones docentes.");return;}}
+if(Cloud.me.role==="docente")subscribeTeacher(D);
+else Cloud.unsub.push(D.onValue(D.ref(Cloud.db,base()),snap=>{const v=snap.val()||{};if(first){first=false;if(!v.asg&&!v.rows&&!v.students){hydrate({});renderAll();toast("info","Sala vacía y lista. Empieza creando las asignaciones docentes.");return;}}
 hydrate(v);const ae=document.activeElement,typing=ae&&ae.dataset&&ae.dataset.g&&Date.now()-Cloud.lastWrite<900;
 if(typing){clearTimeout(rt);rt=setTimeout(renderAll,900);renderCloud();}else renderAll();},err=>{Cloud.connected=false;renderCloud();toast("dan","Lectura denegada ("+(err.code||err)+"). Revisa las reglas.");}));
 toast("ok","Conectado · sala "+Cloud.ws);renderCloud();return true;
 }catch(e){Cloud.mode="local";renderCloud();toast("dan","No se pudo conectar: "+(e.message||e));return false;}}
-function disconnect(){Cloud.unsub.forEach(f=>{try{f();}catch(e){}});Cloud.unsub=[];clearInterval(Cloud.hb);if(Cloud.db&&Cloud.uid){try{Cloud.F.remove(Cloud.F.ref(Cloud.db,base()+"/presence/"+enc(Cloud.uid)));}catch(e){}}Cloud.mode="local";Cloud.connected=false;Cloud.peers=[];loadLocal();buildCatalog();renderAll();toast("info","Desconectado: modo local.");}
+function subscribeTeacher(D){
+  const room=base(), email=Cloud.me.email, entries=new Map();
+  let assignments={};
+  const draw=()=>{
+    if(Cloud.mode!=="online"||Cloud.me.email!==email)return;
+    const view={asg:assignments};
+    for(const k of SCOPED)view[k]=Object.assign({},...[...entries.values()].map(v=>v[k]));
+    hydrate(view);renderAll();
+  };
+  const query=(k,field,value)=>D.query(D.ref(Cloud.db,room+"/"+k),D.orderByChild(field),D.equalTo(value));
+  const clear=()=>{for(const entry of entries.values())entry.stop.forEach(fn=>fn());entries.clear();};
+  Cloud.unsub.push(clear,D.onValue(query("asg","email",email),snap=>{
+    assignments=snap.val()||{};
+    for(const [id,entry] of entries)if(!Object.hasOwn(assignments,id)){entry.stop.forEach(fn=>fn());entries.delete(id);}
+    for(const id of Object.keys(assignments)){
+      if(entries.has(id))continue;
+      const entry={stop:[]};entries.set(id,entry);
+      for(const k of SCOPED)entry.stop.push(D.onValue(query(k,"assignmentId",id),s=>{
+        if(entries.get(id)!==entry)return;
+        entry[k]=s.val()||{};draw();
+      },()=>{delete entry[k];draw();}));
+    }
+    draw();
+  },()=>{assignments={};clear();draw();toast("dan","No se pudieron cargar tus asignaciones.");}));
+}
+function disconnect(){Cloud.unsub.forEach(f=>{try{f();}catch(e){}});Cloud.unsub=[];clearInterval(Cloud.hb);if(Cloud.db&&Cloud.uid){try{Cloud.F.remove(Cloud.F.ref(Cloud.db,base()+"/presence/"+enc(Cloud.uid)));}catch(e){}}Cloud.mode="local";Cloud.connected=false;Cloud.peers=[];Cloud.me={name:"",role:"docente"};document.body.classList.add("institutional-locked");document.getElementById("institutionalGate")?.setAttribute("aria-hidden","false");hydrate({});buildCatalog();renderAll();toast("info","Desconectado: modo local.");}
 function parseCfg(t){t=String(t||"").trim();if(!t)return null;try{const j=JSON.parse(t);if(j&&typeof j==="object")return j;}catch(e){}const o={};["apiKey","authDomain","databaseURL","projectId","storageBucket","messagingSenderId","appId"].forEach(k=>{const m=t.match(new RegExp(k+"\\s*[:=]\\s*[\"'`]([^\"'`]+)"));if(m)o[k]=m[1];});return Object.keys(o).length?o:null;}
 /* ===== asignaciones ===== */
-function openAsg(a){const ed=!!a;let cursos=new Set(ed?[a.curso]:[]),materias=new Set(ed?[a.materia]:[]);
+function openAsg(a){if(Cloud.me.role==="docente")return toast("warn","Las autoridades administran las asignaciones.");const ed=!!a;let cursos=new Set(ed?[a.curso]:[]),materias=new Set(ed?[a.materia]:[]);
 modal(`<h3>${ic("link")}${ed?"Editar asignación":"Nueva asignación docente"}</h3><p class="sub">La asignación define <b>qué docente da qué materia en qué curso</b>. Todo el sistema (registros, evaluaciones, planificación y justificaciones) usa estos datos: no se pueden mezclar docentes con cursos que no les corresponden.</p>
 <div class="grid2"><div class="field"><label class="lbl">Docente <i>*</i></label><select class="sel" id="agDoc">${DOCENTES.map(d=>`<option ${ed&&a.docente===d?"selected":""}>${esc(d)}</option>`).join("")}</select></div><div class="field"><label class="lbl">Año lectivo</label><select class="sel" id="agAnio">${ANIOS.map(x=>`<option ${ed?(a.anio===x?"selected":""):(x===YEAR()?"selected":"")}>${x}</option>`).join("")}</select></div></div>
 <div class="field"><label class="lbl">Curso(s) <i>*</i></label><div class="pickgrid" id="agCur">${CURSOS.map(c=>`<button type="button" class="pk ${cursos.has(c)?"on":""}" data-c="${c}">${c}</button>`).join("")}</div></div>
 <div class="field"><label class="lbl">Materia(s) <i>*</i></label><div class="pickgrid" id="agMat">${SUBJ.map(s=>`<button type="button" class="pk ${materias.has(s.id)?"on":""}" data-m="${s.id}">${s.name}</button>`).join("")}</div></div>
+<div class="field"><label class="lbl" for="agEmail">Correo institucional del docente</label><input class="inp" id="agEmail" type="email" value="${esc(a?.email||"")}"></div>
 <div class="ctx" id="agInfo"></div>
 <div class="mfoot"><button class="btn bprim" id="agOk">${ic("save")}${ed?"Guardar cambios":"Crear asignación(es)"}</button>${ed?`<button class="btn bdan" id="agDel">${ic("trash")}Eliminar</button>`:""}<button class="btn" id="agNo">Cancelar</button></div>`,true);
 const info=()=>{$("#agInfo").innerHTML=ed?"Se actualizará la asignación seleccionada.":`Se crearán <b>${cursos.size*materias.size}</b> asignación(es) (curso × materia). Las duplicadas se omiten.`;};info();
@@ -591,17 +634,19 @@ $("#agCur").onclick=e=>{const b=e.target.closest("[data-c]");if(!b)return;const 
 $("#agMat").onclick=e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(ed){materias=new Set([m]);$$("#agMat .pk").forEach(x=>x.classList.toggle("on",x===b));}else{materias.has(m)?materias.delete(m):materias.add(m);b.classList.toggle("on");}info();};
 $("#agNo").onclick=closeModal;
 $("#agOk").onclick=()=>{const doc=$("#agDoc").value,anio=$("#agAnio").value;if(!cursos.size||!materias.size)return toast("warn","Selecciona al menos un curso y una materia.");
+const email=$("#agEmail").value.trim().toLowerCase();
+if(!/^[^@\s]+@hopeacademy[.]edu[.]ec$/.test(email))return toast("warn","Ingresa el correo institucional del docente.");
 const paths={};let n=0,dup=0;
-if(ed){const old={...a};Object.assign(a,{docente:doc,anio,curso:[...cursos][0],materia:[...materias][0],upd:Date.now(),by:Cloud.me.name});paths["asg/"+a.id]=a;
+if(ed){const old={...a};Object.assign(a,{email,docente:doc,anio,curso:[...cursos][0],materia:[...materias][0],upd:Date.now(),by:Cloud.me.name});paths["asg/"+a.id]=a;
 S.plans.filter(p=>p.curso===old.curso&&p.materia===old.materia&&p.anio===old.anio).forEach(p=>{p.docente=doc;paths["plans/"+p.id]=p;});
 S.justs.filter(j=>j.curso===old.curso&&j.materia===old.materia&&j.anio===old.anio).forEach(j=>{j.docente=doc;paths["justs/"+j.id]=j;});
 S.rows.filter(r=>r.curso===old.curso&&r.materia===old.materia&&r.anio===old.anio).forEach(r=>{r.docente=doc;paths["rows/"+r.id]=r;});
 S.exams.filter(x=>x.curso===old.curso&&x.materia===old.materia&&x.anio===old.anio).forEach(x=>{x.docente=doc;paths["exams/"+x.id]=x;});n=1;}
-else{cursos.forEach(c=>materias.forEach(m=>{if(S.asg.some(x=>x.docente===doc&&x.curso===c&&x.materia===m&&x.anio===anio)){dup++;return;}const o={id:uid(),docente:doc,curso:c,materia:m,anio,ts:Date.now(),by:Cloud.me.name};S.asg.push(o);paths["asg/"+o.id]=o;n++;}));}
+else{cursos.forEach(c=>materias.forEach(m=>{if(S.asg.some(x=>x.docente===doc&&x.curso===c&&x.materia===m&&x.anio===anio)){dup++;return;}const o={id:uid(),email,docente:doc,curso:c,materia:m,anio,ts:Date.now(),by:Cloud.me.name};S.asg.push(o);paths["asg/"+o.id]=o;n++;}));}
 if(!n){closeModal();return toast("warn","Todas esas asignaciones ya existen ("+dup+").");}
 push(paths,{action:ed?"Editó asignación":"Creó asignaciones",detail:doc+" · "+n});closeModal();["sgAnio","esAnio","cAnio"].forEach(i=>{const el=$("#"+i);if(el&&el.value!==anio&&[...el.options].some(o=>o.value===anio||o.text===anio))el.value=anio;});fillAsgSelects();renderAll();toast("ok",(ed?"Asignación actualizada":n+" asignación(es) creada(s)")+(dup?" · "+dup+" duplicadas omitidas":""));}
 if($("#agDel"))$("#agDel").onclick=()=>{closeModal();delAsg([a.id]);};}
-function delAsg(ids){const list=S.asg.filter(a=>ids.includes(a.id));if(!list.length)return;
+function delAsg(ids){if(Cloud.me.role==="docente")return toast("warn","Las autoridades administran las asignaciones.");const list=S.asg.filter(a=>ids.includes(a.id));if(!list.length)return;
 const rel=list.map(a=>({a,plans:S.plans.filter(p=>p.curso===a.curso&&p.materia===a.materia&&p.anio===a.anio).length,exams:S.exams.filter(e=>e.curso===a.curso&&e.materia===a.materia&&e.anio===a.anio).length}));
 const tot=rel.reduce((s,r)=>s+r.plans+r.exams,0);
 confirmDel(ids.length>1?"Eliminar "+ids.length+" asignaciones":"Eliminar asignación",`<b>${esc(asgLabel(list[0]))}</b>${ids.length>1?" y "+(ids.length-1)+" más":""}. ${tot?`Hay <b>${tot}</b> planificación(es)/evaluación(es) asociadas: se conservan, pero quedarán sin docente asignado hasta que crees la asignación otra vez.`:"No tiene registros asociados."}`,()=>{
@@ -1166,18 +1211,7 @@ if(Cloud.mode==="online"){Cloud.F.remove(Cloud.F.ref(Cloud.db,base())).then(()=>
 fillAsgSelects();renderAll();},"Borrar todo");}
 $("#bWipe").onclick=wipeAll;
 /* ===== publicar ===== */
-const RULES=`{
-  "rules": {
-    "ccnn": {
-      "$sala": {
-        ".read": "auth != null && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy\\\\.edu\\\\.ec$/) && auth.token.firebase.sign_in_provider === 'google.com'",
-        ".write": "auth != null && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy\\\\.edu\\\\.ec$/) && auth.token.firebase.sign_in_provider === 'google.com'",
-        "presence": { "$uid": { ".write": "auth != null && auth.uid === $uid" } },
-        "activity": { ".indexOn": ["ts"] }
-      }
-    }
-  }
-}`;
+const RULES="{\n  \"rules\": {\n    \"ccnn\": {\n      \"$sala\": {\n        \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (auth.token.email === 'principal@hopeacademy.edu.ec' || auth.token.email === 'viceprincipal@hopeacademy.edu.ec' || auth.token.email === 'byron.burbano@hopeacademy.edu.ec' || auth.token.email === 'dayana.vera@hopeacademy.edu.ec')\",\n        \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (auth.token.email === 'principal@hopeacademy.edu.ec' || auth.token.email === 'viceprincipal@hopeacademy.edu.ec' || auth.token.email === 'byron.burbano@hopeacademy.edu.ec' || auth.token.email === 'dayana.vera@hopeacademy.edu.ec')\",\n        \"activity\": {\n          \".indexOn\": [\n            \"ts\"\n          ]\n        },\n        \"asg\": {\n          \".indexOn\": [\n            \"email\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'email' && query.equalTo === auth.token.email\"\n        },\n        \"rows\": {\n          \".indexOn\": [\n            \"assignmentId\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email\",\n          \"$id\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))\"\n          }\n        },\n        \"plans\": {\n          \".indexOn\": [\n            \"assignmentId\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email\",\n          \"$id\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))\"\n          }\n        },\n        \"exams\": {\n          \".indexOn\": [\n            \"assignmentId\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email\",\n          \"$id\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))\"\n          }\n        },\n        \"justs\": {\n          \".indexOn\": [\n            \"assignmentId\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email\",\n          \"$id\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))\"\n          }\n        },\n        \"presence\": {\n          \"$uid\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && auth.uid === $uid\"\n          }\n        }\n      }\n    }\n  }\n}";
 const FJSON=`{
   "hosting": {
     "public": "public",

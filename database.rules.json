@@ -1,0 +1,62 @@
+{
+  "rules": {
+    "ccnn": {
+      "$sala": {
+        ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (auth.token.email === 'principal@hopeacademy.edu.ec' || auth.token.email === 'viceprincipal@hopeacademy.edu.ec' || auth.token.email === 'byron.burbano@hopeacademy.edu.ec' || auth.token.email === 'dayana.vera@hopeacademy.edu.ec')",
+        ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (auth.token.email === 'principal@hopeacademy.edu.ec' || auth.token.email === 'viceprincipal@hopeacademy.edu.ec' || auth.token.email === 'byron.burbano@hopeacademy.edu.ec' || auth.token.email === 'dayana.vera@hopeacademy.edu.ec')",
+        "activity": {
+          ".indexOn": [
+            "ts"
+          ]
+        },
+        "asg": {
+          ".indexOn": [
+            "email"
+          ],
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'email' && query.equalTo === auth.token.email"
+        },
+        "rows": {
+          ".indexOn": [
+            "assignmentId"
+          ],
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email",
+          "$id": {
+            ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))"
+          }
+        },
+        "plans": {
+          ".indexOn": [
+            "assignmentId"
+          ],
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email",
+          "$id": {
+            ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))"
+          }
+        },
+        "exams": {
+          ".indexOn": [
+            "assignmentId"
+          ],
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email",
+          "$id": {
+            ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))"
+          }
+        },
+        "justs": {
+          ".indexOn": [
+            "assignmentId"
+          ],
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email",
+          "$id": {
+            ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))"
+          }
+        },
+        "presence": {
+          "$uid": {
+            ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && auth.uid === $uid"
+          }
+        }
+      }
+    }
+  }
+}
