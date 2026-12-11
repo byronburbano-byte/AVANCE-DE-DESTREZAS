@@ -931,18 +931,31 @@ const contextData=()=>drafts.get(contextKey())||{codes:current?.codes||[],obs:cu
 current=storedPlan();codes=new Set(contextData().codes);
 modal(`<h3>${ic("plan")}${ed?"Editar planificación":"Planificar destrezas del parcial"}</h3><p class="sub">Cada parcial tiene su propia planificación. Puedes volver a seleccionar una destreza de otro parcial sin alterar su registro.</p>
 <div class="grid2"><div class="field"><label class="lbl">Asignación <i>*</i></label><select class="sel" id="plAsg"><option value="">Seleccione...</option>${asgOptions(asgId)}</select></div><div class="field"><label class="lbl">Parcial <i>*</i></label><select class="sel" id="plPar">${[1,2].map(q=>`<optgroup label="Quimestre ${q}">${[1,2,3].map(n=>{const x=(q-1)*3+n;return `<option value="${x}" ${x===parcial?"selected":""}>Q${q} · Parcial ${n}${q===2?" (P"+x+" anual)":""}</option>`;}).join("")}</optgroup>`).join("")}</select></div></div>
-<div class="field"><label class="lbl">Destrezas <i>*</i> <span class="badge info" id="plCount">${codes.size}</span></label><input class="inp" id="plQ" placeholder="Buscar destreza…"><div class="picklist" id="plList"></div>
+<div class="field"><label class="lbl">Destrezas <i>*</i> <span class="badge info" id="plCount">${codes.size}</span></label><input class="inp" id="plQ" aria-label="Buscar por código o descripción" placeholder="Buscar por código o descripción…"><div class="picklist" id="plList"></div>
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" id="plAll">Seleccionar visibles</button><button type="button" class="btn sm" id="plNone">Limpiar</button><button type="button" class="btn sm" id="plPrev">Copiar parcial anterior</button></div></div>
 <div class="field"><label class="lbl">Observación general del parcial (para vicerrectoría)</label><textarea class="inp" id="plObs" placeholder="Contexto del parcial: jornadas institucionales, acuerdos de área, etc.">${esc(contextData().obs)}</textarea></div>
 <div class="mfoot"><button class="btn bprim" id="plOk">${ic("save")}${current?"Guardar cambios":"Guardar planificación"}</button><button class="btn bdan" id="plDel" ${current?"":"hidden"}>${ic("trash")}Eliminar</button><button class="btn" id="plNo">Cancelar</button></div>`,true);
-const draw=()=>{const a=asgById(asgId),items=a?destFor(a.materia,a.curso):[],l=q?items.filter(d=>(d.code+" "+d.text).toLowerCase().includes(q)):items;
-$("#plList").innerHTML=l.map(d=>`<div class="pickitem ${codes.has(d.code)?"on":""}" data-pl="${d.code}"><input type="checkbox" ${codes.has(d.code)?"checked":""}><span class="code">${d.code}</span><p>${esc(d.text)}</p></div>`).join("")||'<div class="cbcount" style="padding:12px">Selecciona una asignación.</div>';$("#plCount").textContent=codes.size;};
+const normalizeSearch=value=>value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+const visibleDestrezas=()=>{
+  const a=asgById(asgId);
+  if(!a)return [];
+  const items=destFor(a.materia);
+  if(q)return items.filter(d=>normalizeSearch(d.code).includes(q)||normalizeSearch(d.text).includes(q));
+  if(!ed)return items;
+  const byCode=new Map(items.map(d=>[d.code,d]));
+  return [...codes].map(code=>byCode.get(code)||{code,text:"Descripción no disponible en el catálogo."});
+};
+const draw=()=>{
+  const l=visibleDestrezas();
+  const empty=!asgById(asgId)?"Selecciona una asignación.":q?"No hay destrezas que coincidan con la búsqueda.":ed?"No hay destrezas seleccionadas. Usa el buscador para añadirlas.":"No hay destrezas en el catálogo de esta materia.";
+  $("#plAll").disabled=!l.some(d=>!codes.has(d.code));
+$("#plList").innerHTML=l.map(d=>`<div class="pickitem ${codes.has(d.code)?"on":""}" data-pl="${esc(d.code)}"><input type="checkbox" ${codes.has(d.code)?"checked":""}><span class="code">${esc(d.code)}</span><p>${esc(d.text)}</p></div>`).join("")||'<div class="cbcount" style="padding:12px">'+empty+'</div>';$("#plCount").textContent=codes.size;};
 const remember=()=>drafts.set(contextKey(),{codes:[...codes],obs:$("#plObs").value});
 const loadContext=()=>{current=storedPlan();const d=contextData();codes=new Set(d.codes);$("#plObs").value=d.obs;$("#plOk").innerHTML=ic("save")+(current?"Guardar cambios":"Guardar planificación");$("#plDel").hidden=!current;draw();};
 draw();$("#plAsg").onchange=e=>{remember();asgId=e.target.value;loadContext();};$("#plPar").onchange=e=>{remember();parcial=+e.target.value;loadContext();};
-$("#plQ").oninput=e=>{q=e.target.value.trim().toLowerCase();draw();};
+$("#plQ").oninput=e=>{q=normalizeSearch(e.target.value.trim());draw();};
 $("#plList").onclick=e=>{const it=e.target.closest("[data-pl]");if(!it)return;const c=it.dataset.pl;codes.has(c)?codes.delete(c):codes.add(c);draw();};
-$("#plAll").onclick=()=>{const a=asgById(asgId);if(!a)return;const items=destFor(a.materia,a.curso);(q?items.filter(d=>(d.code+" "+d.text).toLowerCase().includes(q)):items).forEach(d=>codes.add(d.code));draw();};
+$("#plAll").onclick=()=>{visibleDestrezas().forEach(d=>codes.add(d.code));draw();};
 $("#plNone").onclick=()=>{codes=new Set();draw();};
 $("#plPrev").onclick=()=>{const a=asgById(asgId);if(!a)return toast("warn","Selecciona la asignación.");const prev=S.plans.find(x=>x.anio===a.anio&&x.parcial===parcial-1&&x.curso===a.curso&&x.materia===a.materia);if(!prev)return toast("warn","No hay planificación del parcial anterior.");(prev.codes||[]).forEach(c=>codes.add(c));draw();toast("ok","Destrezas del parcial anterior añadidas a la selección actual.");};
 $("#plNo").onclick=closeModal;
