@@ -588,7 +588,7 @@ if(!opts.interactive){Cloud.mode="local";renderCloud();toast("warn","Pulsa «Ini
 const gp=new U.GoogleAuthProvider();gp.setCustomParameters({hd:DOMINIO,prompt:"select_account"});await U.signInWithPopup(au,gp);}
 const cu=au.currentUser,em=String(cu.email||"").toLowerCase();
 if(!em.endsWith("@"+DOMINIO)||cu.emailVerified===false){await U.signOut(au);Cloud.mode="local";renderCloud();toast("dan","Solo se permite Google con el correo institucional @"+DOMINIO+".");return false;}
-u=cu.uid;Cloud.signOut=()=>U.signOut(au);Cloud.me={email:em,name:cu.displayName||em,role:Object.hasOwn(STAFF,em)?STAFF[em]:"docente"};
+u=cu.uid;Cloud.signOut=()=>U.signOut(au);Cloud.me={uid:cu.uid,email:em,name:cu.displayName||em,role:Object.hasOwn(STAFF,em)?STAFF[em]:"docente"};
 }catch(er){const c=String(er.code||er.message);Cloud.mode="local";renderCloud();toast("warn",c.includes("popup-closed")||c.includes("cancelled-popup")?"Cerraste la ventana de Google antes de terminar.":c.includes("popup-blocked")?"El navegador bloqueó la ventana. Permite ventanas emergentes e inténtalo otra vez.":c.includes("operation-not-allowed")?"Habilita Google en Firebase Authentication → Método de acceso.":c.includes("unauthorized-domain")?"Autoriza el dominio "+location.hostname+" en Firebase Auth.":"No se pudo iniciar sesión ("+c+").");return false;}}
 else if((opts.authMode||"anon")==="mail"&&opts.mail){try{await U.signInWithEmailAndPassword(au,opts.mail,opts.pass);}catch(er){if(String(er.code).includes("user-not-found")||String(er.code).includes("invalid-credential"))await U.createUserWithEmailAndPassword(au,opts.mail,opts.pass);else throw er;}u=au.currentUser.uid;}
 else u=(await U.signInAnonymously(au)).user.uid;}
@@ -645,34 +645,105 @@ async function disconnect(){
 }
 function parseCfg(t){t=String(t||"").trim();if(!t)return null;try{const j=JSON.parse(t);if(j&&typeof j==="object")return j;}catch(e){}const o={};["apiKey","authDomain","databaseURL","projectId","storageBucket","messagingSenderId","appId"].forEach(k=>{const m=t.match(new RegExp(k+"\\s*[:=]\\s*[\"'`]([^\"'`]+)"));if(m)o[k]=m[1];});return Object.keys(o).length?o:null;}
 /* ===== asignaciones ===== */
+const isInstitutionalEmail=email=>typeof email==="string"&&/^[^@\s]+@hopeacademy[.]edu[.]ec$/.test(email);
+function assignmentDirectory(){
+  const accounts=new Map();
+  for(const {docente,email,ownerUid} of S.asg){
+    if(!isInstitutionalEmail(email)||!docente)continue;
+    const existing=accounts.get(email);
+    if(!existing||(ownerUid&&!existing.ownerUid))accounts.set(email,{docente,email,...(ownerUid?{ownerUid}:{})});
+  }
+  accounts.delete(Cloud.me.email);
+  return [...accounts.values()].sort((a,b)=>a.docente.localeCompare(b.docente));
+}
+function addAssignments(current,requested){
+  const next={...current};
+  let added=false;
+  for(const assignment of requested){
+    if(Object.hasOwn(next,assignment.id)||Object.values(next).some(a=>sameAssignmentScope(a,assignment)))continue;
+    next[assignment.id]=assignment;added=true;
+  }
+  return added?next:undefined;
+}
+function updateAssignmentOwner(room,expected,owner,editor){
+  const current=room?.asg?.[expected.id];
+  if(!current||!sameAssignmentScope(current,expected)||current.email!==expected.email||current.ownerUid!==expected.ownerUid)return undefined;
+  const link=owner&&!current.email;
+  const next={...room,asg:{...room.asg,[expected.id]:{...current,...(link?{email:owner.email,...(owner.ownerUid?{ownerUid:owner.ownerUid}:{})}:{}),upd:Date.now(),by:editor}}};
+  if(!link)return next;
+  for(const k of SCOPED){
+    if(!room[k])continue;
+    let patched=null;
+    for(const [id,record] of Object.entries(room[k])){
+      if(record.assignmentId||!belongsToAssignment(record,current))continue;
+      patched||={...room[k]};patched[id]={...record,assignmentId:current.id};
+    }
+    if(patched)next[k]=patched;
+  }
+  return next;
+}
 function openAsg(a){if(Cloud.me.role==="docente")return toast("warn","Las autoridades administran las asignaciones.");const ed=!!a;let cursos=new Set(ed?[a.curso]:[]),materias=new Set(ed?[a.materia]:[]);
+const authenticated=Cloud.me;
+if(Cloud.mode!=="online"||!authenticated.uid||!authenticated.email)return toast("warn","Inicia sesión con Google institucional.");
+const directory=assignmentDirectory();
+const ownerLinked=!!a?.email;
+const accounts=directory.map(d=>`<option value="${esc(d.email)}">${esc(d.docente)} · ${esc(d.email)}</option>`).join("");
+const ownerFields=ownerLinked?`<div class="field"><span class="lbl">Docente</span><div class="ctx">${esc(a.docente)} · ${esc(a.email)}</div></div>`:`
+<div class="field"><label class="lbl" for="agMode">Propietario de la asignación</label><select class="sel" id="agMode">
+${ed?'<option value="">Conservar sin vincular</option>':''}<option value="self">${ed?"Vincular a mi cuenta":"Registrar asignación propia"}</option><option value="other">${ed?"Vincular a otro docente":"Registrar asignación para otro docente"}</option></select></div>
+<div class="field" id="agSelf" ${ed?"hidden":""}><div class="ctx">${esc(authenticated.name)} · ${esc(authenticated.email)}</div></div>
+<div class="field" id="agOther" hidden><label class="lbl" for="agAccount">Docente registrado</label><select class="sel" id="agAccount"><option value="">Seleccione un docente...</option>${accounts}<option value="new">Otro correo institucional</option></select></div>
+<div class="grid2" id="agNew" hidden><div class="field"><label class="lbl" for="agDoc">Docente</label><select class="sel" id="agDoc">${[...new Set([...(a?.docente?[a.docente]:[]),...DOCENTES])].map(d=>`<option>${esc(d)}</option>`).join("")}</select></div><div class="field"><label class="lbl" for="agEmail">Correo institucional</label><input class="inp" id="agEmail" type="email"></div></div>`;
 modal(`<h3>${ic("link")}${ed?"Editar asignación":"Nueva asignación docente"}</h3><p class="sub">La asignación define <b>qué docente da qué materia en qué curso</b>. Todo el sistema (registros, evaluaciones, planificación y justificaciones) usa estos datos: no se pueden mezclar docentes con cursos que no les corresponden.</p>
-<div class="grid2"><div class="field"><label class="lbl">Docente <i>*</i></label><select class="sel" id="agDoc">${DOCENTES.map(d=>`<option ${ed&&a.docente===d?"selected":""}>${esc(d)}</option>`).join("")}</select></div><div class="field"><label class="lbl">Año lectivo</label><select class="sel" id="agAnio">${ANIOS.map(x=>`<option ${ed?(a.anio===x?"selected":""):(x===YEAR()?"selected":"")}>${x}</option>`).join("")}</select></div></div>
+${ownerFields}
+<div class="field"><label class="lbl" for="agAnio">Año lectivo</label><select class="sel" id="agAnio">${ANIOS.map(x=>`<option ${ed?(a.anio===x?"selected":""):(x===YEAR()?"selected":"")}>${x}</option>`).join("")}</select></div>
 <div class="field"><label class="lbl">Curso(s) <i>*</i></label><div class="pickgrid" id="agCur">${CURSOS.map(c=>`<button type="button" class="pk ${cursos.has(c)?"on":""}" data-c="${c}">${c}</button>`).join("")}</div></div>
 <div class="field"><label class="lbl">Materia(s) <i>*</i></label><div class="pickgrid" id="agMat">${SUBJ.map(s=>`<button type="button" class="pk ${materias.has(s.id)?"on":""}" data-m="${s.id}">${s.name}</button>`).join("")}</div></div>
-<div class="field"><label class="lbl" for="agEmail">Correo institucional del docente</label><input class="inp" id="agEmail" type="email" value="${esc(a?.email||"")}"></div>
 <div class="ctx" id="agInfo"></div>
 <div class="mfoot"><button class="btn bprim" id="agOk">${ic("save")}${ed?"Guardar cambios":"Crear asignación(es)"}</button>${ed?`<button class="btn bdan" id="agDel">${ic("trash")}Eliminar</button>`:""}<button class="btn" id="agNo">Cancelar</button></div>`,true);
 const info=()=>{$("#agInfo").innerHTML=ed?"Se actualizará la asignación seleccionada.":`Se crearán <b>${cursos.size*materias.size}</b> asignación(es) (curso × materia). Las duplicadas se omiten.`;};info();
 $("#agCur").onclick=e=>{const b=e.target.closest("[data-c]");if(!b)return;const c=b.dataset.c;if(ed){cursos=new Set([c]);$$("#agCur .pk").forEach(x=>x.classList.toggle("on",x===b));}else{cursos.has(c)?cursos.delete(c):cursos.add(c);b.classList.toggle("on");}info();};
 $("#agMat").onclick=e=>{const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;if(ed){materias=new Set([m]);$$("#agMat .pk").forEach(x=>x.classList.toggle("on",x===b));}else{materias.has(m)?materias.delete(m):materias.add(m);b.classList.toggle("on");}info();};
 $("#agNo").onclick=closeModal;
-$("#agOk").onclick=()=>{const doc=$("#agDoc").value,anio=$("#agAnio").value;if(!cursos.size||!materias.size)return toast("warn","Selecciona al menos un curso y una materia.");
-const email=$("#agEmail").value.trim().toLowerCase();
-if(!/^[^@\s]+@hopeacademy[.]edu[.]ec$/.test(email))return toast("warn","Ingresa el correo institucional del docente.");
-const paths={};let n=0,dup=0;
-const occupied=(curso,materia)=>S.asg.some(x=>x.id!==a?.id&&sameAssignmentScope(x,{curso,materia,anio}));
-if(ed){const old={...a},curso=[...cursos][0],materia=[...materias][0];
-if(occupied(curso,materia))return toast("warn","Ya hay una asignación para esa materia, curso y año.");
-if(!sameAssignmentScope(old,{curso,materia,anio}))return toast("warn","Crea otra asignación para conservar los datos de la anterior.");
-Object.assign(a,{email,docente:doc,anio,curso,materia,upd:Date.now(),by:Cloud.me.name});paths["asg/"+a.id]=a;
-S.plans.filter(p=>belongsToAssignment(p,old)).forEach(p=>{p.docente=doc;paths["plans/"+p.id]=p;});
-S.justs.filter(j=>belongsToAssignment(j,old)).forEach(j=>{j.docente=doc;paths["justs/"+j.id]=j;});
-S.rows.filter(r=>belongsToAssignment(r,old)).forEach(r=>{r.docente=doc;paths["rows/"+r.id]=r;});
-S.exams.filter(x=>belongsToAssignment(x,old)).forEach(x=>{x.docente=doc;paths["exams/"+x.id]=x;});n=1;}
-else{cursos.forEach(c=>materias.forEach(m=>{if(occupied(c,m)){dup++;return;}const o={id:assignmentIdFor(c,m,anio),email,docente:doc,curso:c,materia:m,anio,ts:Date.now(),by:Cloud.me.name};S.asg.push(o);paths["asg/"+o.id]=o;n++;}));}
-if(!n){closeModal();return toast("warn","Todas esas asignaciones ya existen ("+dup+").");}
-push(paths,{action:ed?"Editó asignación":"Creó asignaciones",detail:doc+" · "+n});closeModal();["sgAnio","esAnio","cAnio"].forEach(i=>{const el=$("#"+i);if(el&&el.value!==anio&&[...el.options].some(o=>o.value===anio||o.text===anio))el.value=anio;});fillAsgSelects();renderAll();toast("ok",(ed?"Asignación actualizada":n+" asignación(es) creada(s)")+(dup?" · "+dup+" duplicadas omitidas":""));}
+if(!ownerLinked){
+  const updateOwnerFields=()=>{
+    const mode=$("#agMode").value;
+    $("#agSelf").hidden=mode!=="self";$("#agOther").hidden=mode!=="other";
+    $("#agNew").hidden=mode!=="other"||$("#agAccount").value!=="new";
+  };
+  $("#agMode").onchange=updateOwnerFields;$("#agAccount").onchange=updateOwnerFields;
+}
+$("#agOk").onclick=async()=>{
+  if(Cloud.mode!=="online"||Cloud.me.uid!==authenticated.uid)return toast("warn","Vuelve a iniciar sesi\u00f3n.");
+  const anio=$("#agAnio").value;
+  if(!cursos.size||!materias.size)return toast("warn","Selecciona al menos un curso y una materia.");
+  if(ed&&!sameAssignmentScope(a,{anio,curso:[...cursos][0],materia:[...materias][0]}))return toast("warn","Crea otra asignaci\u00f3n para conservar los datos de la anterior.");
+  let owner=null;
+  if(!ownerLinked){
+    const mode=$("#agMode").value,selected=$("#agAccount").value;
+    if(mode==="self")owner={docente:authenticated.name,email:authenticated.email,ownerUid:authenticated.uid};
+    if(mode==="other")owner=selected==="new"?{docente:$("#agDoc").value,email:$("#agEmail").value.trim().toLowerCase()}:directory.find(d=>d.email===selected);
+    if((!ed||mode)&&(!owner||!owner.docente||!isInstitutionalEmail(owner.email)))return toast("warn","Selecciona un docente con correo institucional.");
+  }
+  const button=$("#agOk");button.disabled=true;
+  try{
+    const F=Cloud.F;
+    if(ed){
+      const result=await F.runTransaction(F.ref(Cloud.db,base()),room=>updateAssignmentOwner(room,a,owner,authenticated.name),{applyLocally:false});
+      if(!result.committed)return toast("warn","La asignaci\u00f3n cambi\u00f3. Vuelve a abrirla.");
+    }else{
+      const requested=[...cursos].flatMap(curso=>[...materias].map(materia=>({
+        id:assignmentIdFor(curso,materia,anio),curso,materia,anio,...owner,ts:Date.now(),by:authenticated.name
+      })));
+      const result=await F.runTransaction(F.ref(Cloud.db,base()+"/asg"),current=>addAssignments(current,requested),{applyLocally:false});
+      if(!result.committed)return toast("warn","Las asignaciones seleccionadas ya existen.");
+    }
+    if(Cloud.me.uid!==authenticated.uid)return;
+    F.push(F.ref(Cloud.db,base()+"/activity"),{action:ed?"Edit\u00f3 asignaci\u00f3n":"Cre\u00f3 asignaciones",detail:owner?.docente||a?.docente||authenticated.name,who:authenticated.name,role:authenticated.role,uid:authenticated.uid,ts:Date.now()}).catch(()=>{});
+    closeModal();renderAll();toast("ok",ed?"Asignaci\u00f3n actualizada.":"Asignaciones guardadas.");
+  }catch(error){toast("dan","No se pudo guardar la asignaci\u00f3n: "+(error.code||error.message));}
+  finally{button.disabled=false;}
+};
 if($("#agDel"))$("#agDel").onclick=()=>{closeModal();delAsg([a.id]);};}
 function delAsg(ids){if(Cloud.me.role==="docente")return toast("warn","Las autoridades administran las asignaciones.");const list=S.asg.filter(a=>ids.includes(a.id));if(!list.length)return;
 const rel=list.map(a=>({a,plans:S.plans.filter(p=>p.curso===a.curso&&p.materia===a.materia&&p.anio===a.anio).length,exams:S.exams.filter(e=>e.curso===a.curso&&e.materia===a.materia&&e.anio===a.anio).length}));
