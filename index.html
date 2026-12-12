@@ -332,7 +332,7 @@ body.institutional-locked #institutionalGate{display:flex}
     <div class="tfoot"><span>Enter/↓ siguiente estudiante · Tab → siguiente pregunta · Ctrl+V pega desde Excel · vacío = sin calificar.</span></div>
    </div>
    <div id="pnRes" hidden>
-    <div class="sumgrid"><div class="ringwrap"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" fill="none" stroke-width="10"/><circle class="val" id="rRing" cx="60" cy="60" r="52" fill="none" stroke-width="10" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg><div class="ringtxt"><div><b id="rPct">0%</b><span>avance global</span></div></div></div><div><div class="estats" id="rStats"></div><div style="margin-top:10px"><div class="dbar" id="rDist"></div><div class="dleg" id="rLeg"></div></div></div></div>
+    <div class="sumgrid"><div class="ringwrap"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" fill="none" stroke-width="10"/><circle class="val" id="rRing" cx="60" cy="60" r="52" fill="none" stroke-width="10" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg><div class="ringtxt"><div><b id="rPct">0%</b><span>logro académico</span></div></div></div><div><div class="estats" id="rStats"></div><div style="margin-top:10px"><div class="dbar" id="rDist"></div><div class="dleg" id="rLeg"></div></div></div></div>
     <div class="dcards" id="rList"></div><div class="empty" id="rEmpty" hidden></div>
    </div>
   </div>
@@ -533,20 +533,34 @@ function validAllocation(q){
     skills.every(g=>Number.isFinite(Number(g.max))&&pointUnits(g.max)>0)&&
     skills.reduce((sum,g)=>sum+pointUnits(g.max),0)===pointUnits(q.max);
 }
+
+const boundedScore=(value,max)=>{
+  const score=num(value);
+  return score===null||!Number.isFinite(score)?null:Math.max(0,Math.min(roundPoints(score),Number(max)));
+};
+function questionScore(grades,q){
+  const raw=grades?.[q.id];
+  if(!raw||typeof raw!=="object"){
+    const value=boundedScore(raw,q.max);
+    return value===null?null:{ob:value,mx:Number(q.max)};
+  }
+  // Existing component grades retain their original distribution and graded maximum.
+  const parts=scoreParts(questionSkills(q).map(skill=>({q,skill})),grades);
+  return parts.n?{ob:Math.min(parts.ob,Number(q.max)),mx:Math.min(parts.mx,Number(q.max))}:null;
+}
 function skillScore(grades,q,skill){
   const raw=grades?.[q.id];
-  const value=num(raw&&typeof raw==="object"?raw[skillKey(skill.code)]:questionSkills(q).length===1?raw:null);
-  return value===null?null:Math.max(0,Math.min(roundPoints(value),Number(skill.max)));
-}
-function applySkillScore(grades,q,skill,value){
-  const raw=grades[q.id],key=skillKey(skill.code);
-  if(raw!=null&&typeof raw!=="object"){
-    grades[q.id]={[key]:value};
-    return {path:q.id,value:grades[q.id]};
-  }
-  const skills=grades[q.id]=raw||{};
-  if(value===null)delete skills[key];else skills[key]=value;
-  return {path:q.id+"/"+key,value};
+  if(raw&&typeof raw==="object")return boundedScore(raw[skillKey(skill.code)],skill.max);
+  const score=boundedScore(raw,q.max);
+  if(score===null)return null;
+  const units=pointUnits(score),total=pointUnits(q.max),weight=pointUnits(skill.max);
+  if(!total||!weight)return 0;
+  const skills=questionSkills(q),index=skills.findIndex(g=>g.code===skill.code);
+  if(index<0)return null;
+  const preceding=skills.slice(0,index).reduce((sum,g)=>sum+pointUnits(g.max),0);
+  // Rounded cumulative shares telescope to the exact stored question total.
+  const proportional=prefix=>Number((2n*BigInt(units)*BigInt(prefix)+BigInt(total))/(2n*BigInt(total)));
+  return (proportional(preceding+weight)-proportional(preceding))/pointScale;
 }
 function scoreParts(segments,grades){
   let ob=0,mx=0,n=0;
@@ -557,6 +571,7 @@ function scoreParts(segments,grades){
   }
   return {ob:ob/pointScale,mx:mx/pointScale,n};
 }
+const questionColumns=e=>e.preguntas.map((q,i)=>({q,i,key:q.id}));
 const gradeColumns=e=>e.preguntas.flatMap((q,i)=>questionSkills(q).map(skill=>({q,skill,i,key:q.id+"|"+skillKey(skill.code)})));
 function destStats(e,code){
   const segments=gradeColumns(e).filter(x=>x.skill.code===code),st=studentsOf(e.curso);
@@ -564,12 +579,15 @@ function destStats(e,code){
     const points=scoreParts(segments,e.notas?.[s.id]);
     return points.n?[{s,...points,pct:points.mx?points.ob/points.mx*100:0}]:[];
   });
-  const n=rows.length,avg=n?rows.reduce((sum,r)=>sum+r.pct,0)/n:0,ok=rows.filter(r=>r.pct>=(e.umbral||70)).length;
+  const n=rows.length,possible=rows.reduce((sum,r)=>sum+r.mx,0),earned=rows.reduce((sum,r)=>sum+r.ob,0);
+  const avg=possible?earned/possible*100:0,ok=rows.filter(r=>r.pct>=(e.umbral||70)).length;
   return {code,qs:segments.map(x=>x.q),description:segments[0]&&skillDescription(segments[0].skill),maxTotal:roundPoints(segments.reduce((sum,x)=>sum+Number(x.skill.max),0)),rows,n,total:st.length,avg,ok,avance:n?Math.round(e.metodo==="dom"?ok/n*100:avg):0,obAvg:n?rows.reduce((sum,r)=>sum+r.ob,0)/n:0};
 }
 function qStats(e,q,code){
-  const parts=questionSkills(q).filter(skill=>!code||skill.code===code).map(skill=>({q,skill}));
-  return columnStats(e,parts);
+  if(code)return columnStats(e,questionSkills(q).filter(skill=>skill.code===code).map(skill=>({q,skill})));
+  const scores=studentsOf(e.curso).map(s=>questionScore(e.notas?.[s.id],q)).filter(Boolean);
+  const ob=scores.reduce((sum,v)=>sum+v.ob,0),mx=scores.reduce((sum,v)=>sum+v.mx,0);
+  return {n:scores.length,avg:scores.length?ob/scores.length:0,pct:mx?ob/mx*100:0};
 }
 function columnStats(e,parts){
   let ob=0,mx=0,n=0;
@@ -579,14 +597,18 @@ function columnStats(e,parts){
   }
   return {n,avg:n?ob/n:0,pct:mx?ob/mx*100:0};
 }
+
+function studentExamScore(e,sid){
+  const scores=questionColumns(e).map(({q})=>questionScore(e.notas?.[sid],q)).filter(Boolean);
+  const ob=roundPoints(scores.reduce((sum,v)=>sum+v.ob,0)),mx=roundPoints(scores.reduce((sum,v)=>sum+v.mx,0));
+  return {ob,mx,n:scores.length,nota:mx?ob/mx*10:null,pct:mx?ob/mx*100:null};
+}
 function examStats(e){
-  const st=studentsOf(e.curso),columns=gradeColumns(e),maxT=roundPoints(e.preguntas.reduce((sum,q)=>sum+Number(q.max),0));
-  const rows=st.map(s=>{
-    const points=scoreParts(columns,e.notas?.[s.id]);
-    return {s,...points,nota:points.mx?points.ob/points.mx*10:null,pct:points.mx?points.ob/points.mx*100:null};
-  });
+  const st=studentsOf(e.curso),columns=questionColumns(e),maxT=roundPoints(e.preguntas.reduce((sum,q)=>sum+Number(q.max),0));
+  const rows=st.map(s=>({s,...studentExamScore(e,s.id)}));
   const graded=rows.filter(r=>r.n>0),codes=examCodes(e),ds=codes.map(c=>destStats(e,c)),dg=ds.filter(d=>d.n>0);
-  return {studs:st,rows,graded,maxT,codes,ds,avanceGlobal:dg.length?Math.round(dg.reduce((sum,d)=>sum+d.avance,0)/dg.length):0,avgNota:graded.length?graded.reduce((sum,r)=>sum+r.nota,0)/graded.length:null,cells:rows.reduce((sum,r)=>sum+r.n,0),cellsTotal:st.length*columns.length};
+  const scoredMax=graded.reduce((sum,r)=>sum+r.mx,0),scoredPoints=graded.reduce((sum,r)=>sum+r.ob,0);
+  return {studs:st,rows,graded,maxT,codes,ds,logroGlobal:scoredMax?scoredPoints/scoredMax*100:0,avanceGlobal:dg.length?Math.round(dg.reduce((sum,d)=>sum+d.avance,0)/dg.length):0,avgNota:graded.length?graded.reduce((sum,r)=>sum+r.nota,0)/graded.length:null,cells:rows.reduce((sum,r)=>sum+r.n,0),cellsTotal:st.length*columns.length};
 }
 const examKeys=e=>examCodes(e).map(c=>[e.parcial,e.curso,e.materia,c,e.anio].join("|"));
 const rowKey=r=>[r.parcial,r.curso,r.materia,r.code,r.anio].join("|");
@@ -1082,13 +1104,8 @@ function addQuestion(codes,max=1,texto,allocations){
   if(!validAllocation(question))return false;
   X.d.preguntas.push(question);markDirty();return true;
 }
+
 function updateQuestionSkills(q,skills){
-  const old=questionSkills(q);
-  if(old.length===1){
-    for(const grades of Object.values(X.d.notas||{})){
-      if(num(grades[q.id])!==null&&typeof grades[q.id]!=="object")grades[q.id]={[skillKey(old[0].code)]:grades[q.id]};
-    }
-  }
   q.skills=distributePoints(skills,q.max);
   delete q.code;delete q.description;
   markDirty();
@@ -1103,31 +1120,32 @@ $$("#exSubTabs .subtab").forEach(b=>b.classList.toggle("on",b.dataset.sub===X.su
 $("#xMeta").innerHTML=[["quiz",d.preguntas.length,"preguntas"],["target",st.codes.length,"destrezas"],["chart",st.maxT,"puntaje total"],["users",st.studs.length,"estudiantes"],["check",st.cells+"/"+st.cellsTotal,"celdas calificadas"]].map(([i,v,l])=>`<span>${ic(i)}<b>${v}</b> ${l}</span>`).join("");
 renderExamPlanNotice(examCurriculum(d));if(X.sub==="preg")renderQ();if(X.sub==="cal")renderG();if(X.sub==="res")renderR();renderExList();}
 function renderQ(){const d=X.d,st=examStats(d),s=subjById(d.materia),scope=examCurriculum(d);$("#qEmpty").hidden=d.preguntas.length>0;if(!d.preguntas.length)$("#qEmpty").innerHTML=`${ic("quiz")}<b>Aún no hay preguntas</b>Añádelas una a una, selecciónalas del catálogo o sube el listado (CSV, JSON o pegado desde Excel).`;
-$("#qList").innerHTML=d.preguntas.map((q,i)=>{const qs=qStats(d,q);return`<div class="qrow" data-q="${q.id}"><input type="checkbox" data-qsel="${q.id}" ${SEL.q.has(q.id)?"checked":""}><span class="drag" draggable="true">${ic("drag")}</span><span class="qnum">${i+1}</span><div class="qbody"><input class="inp" data-qtext="${q.id}" value="${esc(q.texto)}" placeholder="Enunciado…" maxlength="400"><div class="qmeta"><button class="btn sm" data-qadd="${q.id}">Añadir destreza</button>${qs.n?`<span class="badge info">logro ${Math.round(qs.pct)}%</span>`:""}</div><div class="qskills">${questionSkills(q).map(g=>`<div class="ctx"><div class="qmeta"><span class="code" style="--sc:${s.color}">${esc(g.code)}</span><label>Puntos <input type="number" class="inp" data-qpoints="${q.id}" data-skill="${esc(g.code)}" value="${g.max}" min="0" max="${q.max}" step="any" style="width:90px" ${questionSkills(q).length===1?"readonly":""}></label><button class="btn sm" data-qreplace="${q.id}" data-skill="${esc(g.code)}">Cambiar</button><button class="bicon dan" data-qremove="${q.id}" data-skill="${esc(g.code)}" aria-label="Quitar destreza">${ic("trash")}</button>${scope.items.has(g.code)?"":'<span class="badge warn">Fuera de planificación</span>'}</div><p>${esc(scope.items.get(g.code)?.text||skillDescription(g))}</p></div>`).join("")}</div>${validAllocation(q)?"":'<span class="badge warn">La suma por destreza debe coincidir con el puntaje de la pregunta.</span>'}</div><input type="number" class="inp qmax" data-qmax="${q.id}" value="${q.max}" min="0.25" max="100" step="0.25"><span class="qpct">${st.maxT?Math.round(q.max/st.maxT*100):0}%</span><button class="bicon ed" data-qdup="${q.id}" title="Duplicar">${ic("copy")}</button><button class="bicon dan" data-qdel="${q.id}" title="Eliminar pregunta">${ic("trash")}</button></div>`;}).join("");
+$("#qList").innerHTML=d.preguntas.map((q,i)=>{const qs=qStats(d,q);return`<div class="qrow" data-q="${q.id}"><input type="checkbox" data-qsel="${q.id}" ${SEL.q.has(q.id)?"checked":""}><span class="drag" draggable="true">${ic("drag")}</span><span class="qnum">${i+1}</span><div class="qbody"><input class="inp" data-qtext="${q.id}" value="${esc(q.texto)}" placeholder="Enunciado…" maxlength="400"><div class="qmeta"><button class="btn sm" data-qadd="${q.id}">Añadir destreza</button>${qs.n?`<span class="badge info">logro ${Math.round(qs.pct)}%</span>`:""}</div><div class="qskills">${questionSkills(q).map(g=>`<div class="ctx"><div class="qmeta"><span class="code" style="--sc:${s.color}">${esc(g.code)}</span><label>Puntos <input type="number" class="inp" data-qpoints="${q.id}" data-skill="${esc(g.code)}" value="${g.max}" min="0" max="${q.max}" step="any" style="width:90px" ${questionSkills(q).length===1?"readonly":""}></label><button class="btn sm" data-qreplace="${q.id}" data-skill="${esc(g.code)}">Cambiar</button><button class="bicon dan" data-qremove="${q.id}" data-skill="${esc(g.code)}" aria-label="Quitar destreza">${ic("trash")}</button>${scope.items.has(g.code)?"":'<span class="badge warn">Fuera de planificación</span>'}</div><p>${esc(scope.items.get(g.code)?.text||skillDescription(g))}</p></div>`).join("")}</div>${validAllocation(q)?"":'<span class="badge warn">La suma por destreza debe coincidir con el puntaje de la pregunta.</span>'}</div><input type="number" class="inp qmax" data-qmax="${q.id}" value="${q.max}" min="0.01" max="100" step="0.01"><span class="qpct">${st.maxT?Math.round(q.max/st.maxT*100):0}%</span><button class="bicon ed" data-qdup="${q.id}" title="Duplicar">${ic("copy")}</button><button class="bicon dan" data-qdel="${q.id}" title="Eliminar pregunta">${ic("trash")}</button></div>`;}).join("");
 $("#qTotalBadge").textContent=st.maxT+" pts · "+d.preguntas.length+" preguntas";bulkBar($("#qBulk"),SEL.q,[{k:"pts",l:"Asignar puntaje"},{k:"del",i:"trash",l:"Eliminar",cls:"bdan"}]);
 $("#qCover").innerHTML=st.ds.map(x=>`<span class="cv"><span class="code" style="--sc:${s.color}">${x.code}</span><b>${x.qs.length}p · ${x.maxTotal}pts</b>${x.n?`<span class="lvl" style="--lc:${lvl(x.avance).c}">${x.avance}%</span>`:'<span style="color:var(--mut)">sin notas</span>'}</span>`).join("");}
-function renderG(){const d=X.d,st=examStats(d),s=subjById(d.materia),t=$("#gTable"),em=$("#gEmpty"),columns=gradeColumns(d),editable=canGrade();
+function renderG(){const d=X.d,st=examStats(d),s=subjById(d.materia),t=$("#gTable"),em=$("#gEmpty"),columns=questionColumns(d),editable=canGrade();
 if(!d.curso||!d.preguntas.length||!st.studs.length){t.innerHTML="";em.hidden=false;em.innerHTML=!d.curso?`${ic("link")}<b>Selecciona la asignación</b>Elige curso · materia · docente en «Datos».`:!d.preguntas.length?`${ic("quiz")}<b>Primero crea las preguntas</b>Ve a «Preguntas y destrezas».`:`${ic("users")}<b>Sin estudiantes en ${esc(d.curso)}</b><br><button class="btn sm" style="margin-top:10px" id="geAdd">${ic("plus")}Añadir estudiantes</button>`;if($("#geAdd"))$("#geAdd").onclick=()=>openRoster(d.curso);$("#gStats").innerHTML="";return;}
 em.hidden=true;let l=st.rows.slice();if(X.gs){const q=X.gs.toLowerCase();l=l.filter(r=>r.s.nombre.toLowerCase().includes(q));}if(X.gsort==="nota")l.sort((a,b)=>(b.nota??-1)-(a.nota??-1));if(X.gsort==="notaAsc")l.sort((a,b)=>(a.nota??101)-(b.nota??101));
 
-let h=`<thead><tr><th class="stu">Estudiante</th>${columns.map(({q,skill,i})=>`<th style="--sc:${s.color}"><span class="qh" data-qhead="${q.id}" title="${esc(q.texto)}">P${i+1}</span><small title="${esc(skillDescription(skill))}">${esc(skill.code)}</small><small style="color:var(--mut)">/${skill.max}</small></th>`).join("")}<th>Obtenido</th><th>/10</th><th>Nivel</th></tr></thead><tbody>`;
+
+let h=`<thead><tr><th class="stu">Estudiante</th>${columns.map(({q,i})=>`<th style="--sc:${s.color}"><button type="button" class="qh btn sm" data-qhead="${esc(q.id)}" title="Consultar destrezas de P${i+1}">P${i+1}</button><small>Máx. ${q.max} pts</small></th>`).join("")}<th>Obtenido</th><th>/10</th><th>Nivel</th></tr></thead><tbody>`;
 h+=l.map(r=>{
   const grades=d.notas?.[r.s.id],L=r.nota!==null?lvl(r.nota*10):null;
-  return `<tr data-srow="${r.s.id}"><td class="stu" data-sopen="${r.s.id}"><span class="avatar" style="--ac:${avColor(r.s.id)}">${initials(r.s.nombre)}</span>${esc(r.s.nombre)}</td>${columns.map(({q,skill,key})=>{
-    const v=skillScore(grades,q,skill),has=v!==null,color=has?lvl(v/skill.max*100).c:"var(--mut)";
-    return `<td><input class="ginp${has?" f":""}" style="--lc:${color}" data-g="${esc(r.s.id+"|"+key)}" aria-label="${esc(skill.code+" · "+r.s.nombre)}" value="${has?v:""}" inputmode="decimal" placeholder="—" ${editable?"":"disabled"}></td>`;
+  return `<tr data-srow="${r.s.id}"><td class="stu" data-sopen="${r.s.id}"><span class="avatar" style="--ac:${avColor(r.s.id)}">${initials(r.s.nombre)}</span>${esc(r.s.nombre)}</td>${columns.map(({q,i,key})=>{
+    const score=questionScore(grades,q),v=score?.ob,has=score!==null,color=has&&score.mx?lvl(v/score.mx*100).c:"var(--mut)";
+    return `<td><input class="ginp${has?" f":""}" style="--lc:${color}" data-g="${esc(r.s.id+"|"+key)}" aria-label="${esc("Pregunta "+(i+1)+" · "+r.s.nombre+" · máximo "+q.max)}" value="${has?v:""}" inputmode="decimal" placeholder="—" ${editable?"":"disabled"}></td>`;
   }).join("")}<td>${r.n?r2(r.ob)+"/"+r2(r.mx):"—"}</td><td><b style="color:${L?L.c:"var(--mut)"}">${r.nota!==null?r2(r.nota).toFixed(2):"—"}</b></td><td>${L?`<span class="lvl" style="--lc:${L.c}">${L.k}</span>`:'<span class="lvl none">S/N</span>'}</td></tr>`;
 }).join("");
-h+=`</tbody><tfoot><tr><td class="stu">Promedio · logro</td>${columns.map(({q,skill})=>{const qs=columnStats(d,[{q,skill}]);return `<td>${qs.n?r2(qs.avg)+"<br>"+Math.round(qs.pct)+"%":"—"}</td>`;}).join("")}<td colspan="3">${st.graded.length}/${st.studs.length} · media ${st.avgNota!==null?r2(st.avgNota).toFixed(2):"—"}/10</td></tr></tfoot>`;
+h+=`</tbody><tfoot><tr><td class="stu">Promedio · logro</td>${columns.map(({q})=>{const qs=qStats(d,q);return `<td>${qs.n?r2(qs.avg)+"<br>"+Math.round(qs.pct)+"%":"—"}</td>`;}).join("")}<td colspan="3">${st.graded.length}/${st.studs.length} · media ${st.avgNota!==null?r2(st.avgNota).toFixed(2):"—"}/10</td></tr></tfoot>`;
 t.innerHTML=h;renderGStats();
 if(!editable)$("#gStats").innerHTML+=`<span class="calstat" style="--cc:#fbbf24">${ic("alert")}Guarda la evaluación para calificar</span>`;
 }
-function renderGStats(){const st=examStats(X.d),dist=LV.map(l=>({...l,n:st.graded.filter(r=>lvl(r.nota*10).k===l.k).length}));$("#gStats").innerHTML=`<span class="calstat">${ic("users")}<b>${st.graded.length}/${st.studs.length}</b> calificados</span><span class="calstat">${ic("check")}<b>${st.cells}/${st.cellsTotal}</b> celdas</span><span class="calstat" style="--cc:#2dd4bf">${ic("trend")}Media <b>${st.avgNota!==null?r2(st.avgNota).toFixed(2):"—"}/10</b></span><span class="calstat" style="--cc:#38bdf8">${ic("target")}Avance <b>${st.avanceGlobal}%</b></span>`+dist.map(x=>`<span class="calstat" style="--cc:${x.c}"><b>${x.n}</b> ${x.k}</span>`).join("");}
-function renderR(){const d=X.d,st=examStats(d),s=subjById(d.materia),L=st.graded.length?lvl(st.avanceGlobal):null,col=L?L.c:"#8fa9b6";$("#rRing").style.setProperty("--rc",col);$("#rRing").style.strokeDashoffset=326.7*(1-st.avanceGlobal/100);$("#rPct").textContent=st.avanceGlobal+"%";$("#rPct").style.color=col;
+function renderGStats(){const st=examStats(X.d),dist=LV.map(l=>({...l,n:st.graded.filter(r=>lvl(r.nota*10).k===l.k).length}));$("#gStats").innerHTML=`<span class="calstat">${ic("users")}<b>${st.graded.length}/${st.studs.length}</b> calificados</span><span class="calstat">${ic("check")}<b>${st.cells}/${st.cellsTotal}</b> celdas</span><span class="calstat" style="--cc:#2dd4bf">${ic("trend")}Media <b>${st.avgNota!==null?r2(st.avgNota).toFixed(2):"—"}/10</b></span><span class="calstat" style="--cc:#38bdf8">${ic("target")}Logro académico <b>${r2(st.logroGlobal)}%</b></span>`+dist.map(x=>`<span class="calstat" style="--cc:${x.c}"><b>${x.n}</b> ${x.k}</span>`).join("");}
+function renderR(){const d=X.d,st=examStats(d),s=subjById(d.materia),L=st.graded.length?lvl(st.logroGlobal):null,col=L?L.c:"#8fa9b6";$("#rRing").style.setProperty("--rc",col);$("#rRing").style.strokeDashoffset=326.7*(1-st.logroGlobal/100);$("#rPct").textContent=st.graded.length?r2(st.logroGlobal)+"%":"—";$("#rPct").style.color=col;
 $("#rStats").innerHTML=[["Calificados",st.graded.length+"/"+st.studs.length,"#e9f4f4"],["Nota media",st.avgNota!==null?r2(st.avgNota).toFixed(2)+"/10":"—","#2dd4bf"],["Destrezas evaluadas",st.ds.filter(x=>x.n).length+"/"+st.codes.length,"#38bdf8"],["Puntaje total",st.maxT+" pts","#a78bfa"]].map(([l,v,c])=>`<div class="estat"><b style="color:${c}">${v}</b><span>${l}</span></div>`).join("");
 const dist=LV.map(l=>({...l,n:st.graded.filter(r=>lvl(r.nota*10).k===l.k).length})),tot=st.graded.length||1;$("#rDist").innerHTML=dist.map(x=>x.n?`<i style="width:${x.n/tot*100}%;background:${x.c}"></i>`:"").join("")||'<i style="width:100%;background:#183044"></i>';$("#rLeg").innerHTML=dist.map(x=>`<span style="--dc:${x.c}"><i></i>${x.k} <b>${x.n}</b></span>`).join("");
 $("#rEmpty").hidden=st.ds.length>0;if(!st.ds.length)$("#rEmpty").innerHTML=`${ic("target")}<b>Sin destrezas</b>Añade preguntas con destreza y califica.`;
-$("#rList").innerHTML=st.ds.map(x=>{const l=x.n?lvl(x.avance):null,c=l?l.c:"#8fa9b6";return`<div class="card dcard" style="--lc:${c}"><div class="top"><span class="code" style="--sc:${s.color}">${x.code}</span><span class="badge prog">${x.qs.length}p · ${x.maxTotal}pts</span>${l?`<span class="lvl" style="--lc:${c}">${l.k}</span>`:'<span class="lvl none">S/N</span>'}</div><p>${esc(x.description||dTxt(x.code))}</p><div class="big"><b>${x.n?x.avance+"%":"—"}</b><div class="bar" style="--sc:${c}"><i style="width:${x.avance}%"></i></div></div><div style="font-size:11.2px;color:var(--mut)">${x.n}/${x.total} estudiantes · ${x.ok} alcanzan ${d.umbral}% · media ${x.n?r2(x.obAvg):"—"}/${x.maxTotal} pts</div><div class="qs">${x.qs.map(q=>{const qs=qStats(d,q,x.code),part=questionSkills(q).find(g=>g.code===x.code);return`<div><b>P${d.preguntas.indexOf(q)+1}</b><span>${qs.n?r2(qs.avg):"—"}/${part.max}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)">${esc(q.texto)}</span></div>`;}).join("")}</div><div class="pv">${x.n?`Planilla: P${d.parcial} · ${esc(d.curso)} → <b>${x.avance}%</b>`:"Sin notas: no se registra aún."}</div><div class="acts"><button class="btn sm" data-res-plan="${x.code}">${ic("list")}Planilla</button><button class="btn sm" data-res-just="${x.code}">${ic("flag")}Justificar</button></div></div>`;}).join("");}
+$("#rList").innerHTML=st.ds.map(x=>{const l=x.n?lvl(x.avg):null,c=l?l.c:"#8fa9b6";return`<div class="card dcard" style="--lc:${c}"><div class="top"><span class="code" style="--sc:${s.color}">${x.code}</span><span class="badge prog">${x.qs.length}p · ${x.maxTotal}pts</span>${l?`<span class="lvl" style="--lc:${c}">${l.k}</span>`:'<span class="lvl none">S/N</span>'}</div><p>${esc(x.description||dTxt(x.code))}</p><div class="big"><b>${x.n?r2(x.avg)+"%":"—"}</b><div class="bar" style="--sc:${c}"><i style="width:${x.avg}%"></i></div></div><div style="font-size:11.2px;color:var(--mut)">${x.n}/${x.total} estudiantes · ${x.ok} alcanzan ${d.umbral}% · media ${x.n?roundPoints(x.obAvg):"—"}/${x.maxTotal} pts</div><div class="qs">${x.qs.map(q=>{const qs=qStats(d,q,x.code),part=questionSkills(q).find(g=>g.code===x.code);return`<div><b>P${d.preguntas.indexOf(q)+1}</b><span>${qs.n?roundPoints(qs.avg):"—"}/${part.max}${qs.n?" · "+r2(qs.pct)+"%":""}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)">${esc(q.texto)}</span></div>`;}).join("")}</div><div class="pv">${x.n?`Logro académico · Planilla P${d.parcial}: <b>${x.avance}% de avance</b>`:"Sin notas: no se registra aún."}</div><div class="acts"><button class="btn sm" data-res-plan="${x.code}">${ic("list")}Planilla</button><button class="btn sm" data-res-just="${x.code}">${ic("flag")}Justificar</button></div></div>`;}).join("");}
 function renderExList(){let l=[...S.exams];const c=$("#elCurso").value,m=$("#elMateria").value,t=$("#elTipo").value,q=$("#elQuim").value,s=$("#elQ").value.trim().toLowerCase();if(c)l=l.filter(e=>e.curso===c);if(m)l=l.filter(e=>e.materia===m);if(t)l=l.filter(e=>e.tipo===t);if(q)l=l.filter(e=>e.quimestre===+q);if(s)l=l.filter(e=>(e.nombre+" "+e.curso+" "+e.docente+" "+subjById(e.materia).name+" "+e.preguntas.map(x=>questionCodes(x).join(" ")+" "+x.texto).join(" ")).toLowerCase().includes(s));l.sort((a,b)=>b.ts-a.ts);$("#exListCount").textContent=l.length+" de "+S.exams.length;$("#exListEmpty").hidden=l.length>0;if(!l.length)$("#exListEmpty").innerHTML=`${ic("quiz")}<b>Sin evaluaciones</b>Crea una con sus preguntas por destreza y puntaje.`;
 $("#exList").innerHTML=l.map(e=>{const st=examStats(e),sj=subjById(e.materia),L=st.graded.length?lvl(st.avanceGlobal):null,col=L?L.c:"#8fa9b6";return`<div class="card excard ${X.id===e.id?"on":""}" style="--sc:${sj.color};--lc:${col}" data-ex="${e.id}"><div class="acts"><button class="bicon ed" data-exact="dup" title="Duplicar">${ic("copy")}</button><button class="bicon dan" data-exact="del" title="Eliminar evaluación">${ic("trash")}</button></div><h4>${esc(e.nombre)}</h4><div class="meta"><span class="chip qchip">Q${e.quimestre}·P${e.parcial}</span><span class="chip">${esc(e.curso)}</span><span class="chip mchip" style="--sc:${sj.color}"><i></i>${sj.name}</span></div><div class="av"><div class="bar" style="--sc:${col}"><i style="width:${st.avanceGlobal}%"></i></div><b>${st.avanceGlobal}%</b></div><div class="ft"><span>${esc(e.docente)} · ${e.preguntas.length}p · ${st.maxT}pts</span><span>${st.graded.length}/${st.studs.length}</span></div></div>`;}).join("");}
 async function saveExam(){if(savingExam||savingGrades)return false;const d=X.d;let ok=true;[["xwAsg",asgById(d.asgId)],["xwNombre",d.nombre]].forEach(([w,v])=>{$("#"+w).classList.toggle("invalid",!v);if(!v)ok=false;});if(!ok){X.sub="datos";renderExamAll();toast("warn","Selecciona la asignación y escribe el nombre.");return false;}
@@ -1240,26 +1258,31 @@ function importQuestions(text){
     closeModal();X.sub="preg";renderExamAll();toast(added?"ok":"warn",added+" preguntas añadidas.");
   };
 }
-let savingGrades=false,savingExam=false;
-const canGrade=()=>!!X.id&&!X.dirty&&!savingGrades&&!savingExam;
-async function persistGrades(changes){
-  if(!canGrade()||!changes.length)return false;
+
+let savingGrades=false,savingExam=false,gradeQueue=Promise.resolve();
+const canGrade=()=>!!X.id&&!X.dirty&&!savingExam;
+function queueGradeWrite(work){
+  const draft=X.d;
+  const result=gradeQueue.then(()=>X.d===draft&&canGrade()?work():false);
+  gradeQueue=result.catch(()=>{});
+  return result;
+}
+function persistGrades(changes){
+  if(!canGrade()||!changes.length)return Promise.resolve(false);
+  return queueGradeWrite(()=>persistQuestionGrades(changes));
+}
+async function persistQuestionGrades(changes){
   const d=X.d,saved=S.exams.find(e=>e.id===X.id);
   if(!saved)return false;
   const oldGrades=cloneE(d.notas||{}),oldRows=cloneE(S.rows),paths={};
-  const selected=()=>{const input=document.activeElement;return input?.dataset?.g?{key:input.dataset.g,value:input.value}:null;};
   for(const {sid,column,value} of changes){
-    const grades=d.notas[sid]=d.notas[sid]||{};
-    const grade=num(value),score=grade===null?null:Math.max(0,Math.min(column.skill.max,roundPoints(grade)));
-    const {path,value:stored}=applySkillScore(grades,column.q,column.skill,score);
-    const prefix="exams/"+d.id+"/notas/"+sid+"/"+column.q.id;
-    if(path===column.q.id){
-      for(const k of Object.keys(paths))if(k.startsWith(prefix+"/"))delete paths[k];
-      paths[prefix]=stored;
-    }else if(!Object.hasOwn(paths,prefix)){
-      paths["exams/"+d.id+"/notas/"+sid+"/"+path]=stored;
-    }
+    const q=column.q,grades=d.notas[sid]=d.notas[sid]||{},score=boundedScore(value,q.max);
+    const old=questionScore(grades,q);
+    if(old?.ob===score||(old===null&&score===null))continue;
+    if(score===null)delete grades[q.id];else grades[q.id]=score;
+    paths["exams/"+d.id+"/notas/"+sid+"/"+q.id]=score;
   }
+  if(!Object.keys(paths).length)return false;
   saved.notas=cloneE(d.notas);
   Object.assign(paths,syncKeys(examKeys(saved)));
   savingGrades=true;
@@ -1271,15 +1294,19 @@ async function persistGrades(changes){
   }finally{
     savingGrades=false;
     if(X.d===d&&X.sub==="cal"){
-      const current=selected();
-      const active=current&&!changes.some(({sid,column})=>sid+"|"+column.key===current.key)?current:null;
+      const current=document.activeElement,key=current?.dataset?.g;
+      const retain=key&&!changes.some(({sid,column})=>sid+"|"+column.key===key);
+      const value=retain?current.value:null;
       renderG();
-      if(active){const input=[...$("#gTable").querySelectorAll("[data-g]")].find(i=>i.dataset.g===active.key);if(input){input.value=active.value;input.focus();}}
+      if(retain){
+        const input=[...$("#gTable").querySelectorAll("[data-g]")].find(i=>i.dataset.g===key);
+        if(input){input.value=value;input.focus();}
+      }
     }
   }
 }
-async function replaceExamGrades(notas,action){
-  if(!canGrade())return false;
+function replaceExamGrades(notas,action){return queueGradeWrite(()=>writeExamGrades(notas,action));}
+async function writeExamGrades(notas,action){
   const d=X.d,saved=S.exams.find(e=>e.id===X.id);
   if(!saved)return false;
   const oldGrades=d.notas,oldRows=cloneE(S.rows);
@@ -1305,7 +1332,7 @@ $("#xParcial").onchange=e=>{X.d.parcial=+e.target.value;markDirty();renderExamAl
 $("#xFecha").onchange=e=>{X.d.fecha=e.target.value;markDirty();};
 $("#xMetodo").onclick=e=>{const b=e.target.closest("[data-m]");if(!b)return;X.d.metodo=b.dataset.m;$$("#xMetodo button").forEach(x=>x.classList.toggle("on",x===b));$("#xUmbralWrap").hidden=X.d.metodo!=="dom";markDirty();renderExamAll();};
 $("#xUmbral").oninput=e=>{X.d.umbral=+e.target.value;$("#xUmbralOut").textContent=e.target.value+"%";e.target.style.setProperty("--p",(e.target.value-50)*2+"%");markDirty();renderExamAll();};
-$("#exSave").onclick=saveExam;$("#exNew").onclick=()=>{newExam();toast("info","Nueva evaluación lista.");};$("#exPrint").onclick=()=>{const previous=X.sub;X.sub="preg";renderExamAll();try{printView("eval");}finally{X.sub=previous;renderExamAll();}};
+$("#exSave").onclick=saveExam;$("#exNew").onclick=()=>{newExam();toast("info","Nueva evaluación lista.");};$("#exPrint").onclick=()=>{const previous=X.sub;if(previous!=="cal")X.sub="preg";renderExamAll();try{printView("eval");}finally{X.sub=previous;renderExamAll();}};
 $("#qAdd").onclick=()=>{if(!X.d.materia)return toast("warn","Selecciona la asignación en «Datos».");pickDest((codes,points)=>{addQuestion(codes,points);renderExamAll();},true);};
 $("#qFromCat").onclick=()=>{if(!X.d.materia)return toast("warn","Selecciona la asignación.");pickDest((cs,p)=>{cs.forEach(c=>addQuestion(c,p));renderExamAll();},true);};
 $("#qImportBtn").onclick=()=>importQuestions("");$("#qTemplate").onclick=downloadQuestionTemplate;
@@ -1318,7 +1345,7 @@ $("#qList").oninput=e=>{
 };
 $("#qList").onchange=e=>{
   const max=e.target.closest("[data-qmax]"),part=e.target.closest("[data-qpoints]");
-  if(max)setQuestionMax(X.d.preguntas.find(q=>q.id===max.dataset.qmax),Math.max(.25,Math.min(100,num(max.value)||1)));
+  if(max)setQuestionMax(X.d.preguntas.find(q=>q.id===max.dataset.qmax),Math.max(.01,Math.min(100,num(max.value)||1)));
   if(part){
     const q=X.d.preguntas.find(q=>q.id===part.dataset.qpoints);
     const match=q?.skills?.find(g=>g.code===part.dataset.skill);
@@ -1359,7 +1386,7 @@ const dl=e.target.closest("[data-qdel]");if(dl){const i=X.d.preguntas.findIndex(
 confirmDel("Eliminar pregunta "+(i+1),esc(q.texto.slice(0,120))+" · "+questionCodes(q).join(", ")+" · "+q.max+" pts. Se borran también las notas de esa pregunta.",()=>{const previous=Object.entries(X.d.notas).filter(([,g])=>Object.hasOwn(g,q.id)).map(([sid,g])=>[sid,cloneE(g[q.id])]);X.d.preguntas.splice(i,1);Object.values(X.d.notas).forEach(g=>delete g[q.id]);markDirty();renderExamAll();toast("dan","Pregunta eliminada",{label:"Deshacer",fn:()=>{X.d.preguntas.splice(i,0,q);for(const [sid,value] of previous)(X.d.notas[sid]||={})[q.id]=value;markDirty();renderExamAll();}});});}};
 $("#qBulk").onclick=e=>{const b=e.target.closest("[data-b]");if(!b)return;const k=b.dataset.b,ids=[...SEL.q];if(k==="clear"){SEL.q.clear();renderQ();}
 else if(k==="del"){confirmDel("Eliminar "+ids.length+" preguntas","Se borran las preguntas seleccionadas y sus notas.",()=>{const snap=cloneE(X.d);X.d.preguntas=X.d.preguntas.filter(q=>!SEL.q.has(q.id));ids.forEach(id=>Object.values(X.d.notas).forEach(g=>delete g[id]));SEL.q.clear();markDirty();renderExamAll();toast("dan",ids.length+" preguntas eliminadas",{label:"Deshacer",fn:()=>{X.d=snap;markDirty();renderExamAll();}});});}
-else{modal(`<h3>${ic("chart")}Asignar puntaje</h3><p class="sub">${ids.length} pregunta(s).</p><div class="field"><label class="lbl">Puntaje</label><input type="number" class="inp" id="bpP" value="2" min="0.25" step="0.25"></div><div class="mfoot"><button class="btn bprim" id="bpOk">Aplicar</button><button class="btn" id="bpNo">Cancelar</button></div>`);$("#bpNo").onclick=closeModal;$("#bpOk").onclick=()=>{const v=Math.max(.25,num($("#bpP").value)||2);X.d.preguntas.forEach(q=>{if(SEL.q.has(q.id))setQuestionMax(q,v);});SEL.q.clear();closeModal();markDirty();renderExamAll();};}};
+else{modal(`<h3>${ic("chart")}Asignar puntaje</h3><p class="sub">${ids.length} pregunta(s).</p><div class="field"><label class="lbl">Puntaje</label><input type="number" class="inp" id="bpP" value="2" min="0.01" step="0.01"></div><div class="mfoot"><button class="btn bprim" id="bpOk">Aplicar</button><button class="btn" id="bpNo">Cancelar</button></div>`);$("#bpNo").onclick=closeModal;$("#bpOk").onclick=()=>{const v=Math.max(.01,num($("#bpP").value)||2);X.d.preguntas.forEach(q=>{if(SEL.q.has(q.id))setQuestionMax(q,v);});SEL.q.clear();closeModal();markDirty();renderExamAll();};}};
 let qd=null;const ql=$("#qList");
 ql.addEventListener("dragstart",e=>{const h=e.target.closest(".drag");if(!h)return;qd=h.closest(".qrow").dataset.q;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",qd);h.closest(".qrow").classList.add("dragging");});
 ql.addEventListener("dragover",e=>{if(!qd)return;e.preventDefault();$$("#qList .dropabove").forEach(x=>x.classList.remove("dropabove"));const r=e.target.closest(".qrow");if(r&&r.dataset.q!==qd)r.classList.add("dropabove");});
@@ -1369,9 +1396,9 @@ $("#gSearch").oninput=e=>{X.gs=e.target.value.trim();renderG();};$("#gSort").onc
 
 $("#gZero").onclick=async()=>{
   if(!canGrade())return toast("warn","Guarda la evaluación primero.");
-  const d=X.d,columns=gradeColumns(d),changes=[];
+  const d=X.d,columns=questionColumns(d),changes=[];
   for(const s of studentsOf(d.curso))for(const column of columns){
-    if(skillScore(d.notas?.[s.id],column.q,column.skill)===null)changes.push({sid:s.id,column,value:0});
+    if(questionScore(d.notas?.[s.id],column.q)===null)changes.push({sid:s.id,column,value:0});
   }
   if(!changes.length)return toast("info","No hay celdas vacías.");
   if(await persistGrades(changes))toast("ok",changes.length+" celdas en 0.");
@@ -1387,22 +1414,33 @@ $("#gClearN").onclick=()=>{
 $("#gRoster").onclick=()=>{if(!X.d.curso)return toast("warn","Selecciona la asignación.");openRoster(X.d.curso);};
 
 $("#gExport").onclick=()=>{
-  const d=X.d,st=examStats(d),columns=gradeColumns(d);
+  const d=X.d,st=examStats(d),columns=questionColumns(d);
   if(!st.studs.length||!columns.length)return toast("warn","Nada que exportar.");
-  csvFile("notas.csv",["Estudiante",...columns.map(({i,skill})=>`P${i+1} (${skill.code} /${skill.max})`),"Obtenido","Máximo","Nota /10","Nivel"],
-    st.rows.map(r=>[r.s.nombre,...columns.map(({q,skill})=>skillScore(d.notas?.[r.s.id],q,skill)??""),r.n?r2(r.ob):"",r.n?r2(r.mx):"",r.nota!==null?r2(r.nota).toFixed(2):"",r.nota!==null?lvl(r.nota*10).k:"S/N"]));
+  csvFile("notas.csv",["Estudiante",...columns.map(({i,q})=>`P${i+1} (/${q.max})`),"Obtenido","Máximo","Nota /10","Nivel"],
+    st.rows.map(r=>[r.s.nombre,...columns.map(({q})=>questionScore(d.notas?.[r.s.id],q)?.ob??""),r.n?r2(r.ob):"",r.n?r2(r.mx):"",r.nota!==null?r2(r.nota).toFixed(2):"",r.nota!==null?lvl(r.nota*10).k:"S/N"]));
 };
 function cellPosition(input){
-  const [sid,qid,skill]=input.dataset.g.split("|");
-  return {sid,key:qid+"|"+skill};
+  const [sid,key]=input.dataset.g.split("|");
+  return {sid,key};
 }
 $("#gTable").onchange=e=>{
   const input=e.target.closest("[data-g]");
   if(!input||input.disabled)return;
-  const {sid,key}=cellPosition(input),column=gradeColumns(X.d).find(c=>c.key===key);
+  const {sid,key}=cellPosition(input),column=questionColumns(X.d).find(c=>c.key===key);
   if(column)persistGrades([{sid,column,value:input.value}]);
 };
-$("#gTable").onclick=e=>{const h=e.target.closest("[data-qhead]");if(h){X.sub="preg";renderExamAll();return;}const s=e.target.closest("[data-sopen]");if(s)openStudent(s.dataset.sopen);};
+
+$("#gTable").onclick=e=>{
+  const button=e.target.closest("[data-qhead]");
+  if(button){
+    const index=X.d.preguntas.findIndex(q=>q.id===button.dataset.qhead),q=X.d.preguntas[index];
+    if(!q)return;
+    modal(`<h3>Pregunta ${index+1} · ${q.max} pts</h3><p class="sub">${esc(q.texto)}</p><div class="picklist">${questionSkills(q).map(skill=>`<div class="pickitem"><span class="code">${esc(skill.code)}</span><p>${esc(skillDescription(skill))}</p><span>${skill.max} pts</span></div>`).join("")}</div><div class="mfoot"><button class="btn" id="gSkillsClose">Cerrar</button></div>`,true);
+    $("#gSkillsClose").onclick=closeModal;
+    return;
+  }
+  const s=e.target.closest("[data-sopen]");if(s)openStudent(s.dataset.sopen);
+};
 $("#gTable").onkeydown=e=>{
   const input=e.target.closest("[data-g]");
   if(!input||!["Enter","ArrowDown","ArrowUp"].includes(e.key))return;
@@ -1417,7 +1455,7 @@ $("#gTable").addEventListener("paste",async e=>{
   const txt=(e.clipboardData||window.clipboardData).getData("text");
   if(!/\t|\n/.test(txt))return;
   e.preventDefault();
-  const {sid,key}=cellPosition(input),rows=[...$("#gTable").querySelectorAll("[data-srow]")].map(row=>row.dataset.srow),columns=gradeColumns(X.d);
+  const {sid,key}=cellPosition(input),rows=[...$("#gTable").querySelectorAll("[data-srow]")].map(row=>row.dataset.srow),columns=questionColumns(X.d);
   const r0=rows.indexOf(sid),c0=columns.findIndex(c=>c.key===key),changes=[];
   if(r0<0||c0<0)return;
   txt.replace(/\r?\n$/,"").split(/\r?\n/).forEach((line,ri)=>line.split("\t").forEach((value,ci)=>{
@@ -1452,7 +1490,8 @@ for(const e of exs){
     if(r)per.push({e,code,qs:summary.qs,...r});
   }
 }
-const avg=per.length?per.reduce((a,p)=>a+p.pct,0)/per.length:null,L=avg!==null?lvl(avg):null;
+const scores=exs.map(e=>studentExamScore(e,id).pct).filter(v=>v!==null);
+const avg=scores.length?scores.reduce((sum,value)=>sum+value,0)/scores.length:null,L=avg!==null?lvl(avg):null;
 $("#drawer").innerHTML=`<div class="dwhead"><span class="avatar lg" style="--ac:${avColor(s.id)}">${initials(s.nombre)}</span><h3>${esc(s.nombre)}</h3><button class="bicon" id="stX">${ic("x")}</button></div><div class="dwbody"><div class="field"><label class="lbl">Nombre</label><input class="inp" id="stN" value="${esc(s.nombre)}"></div><div class="field"><label class="lbl">Curso</label><select class="sel" id="stC">${CURSOS.map(c=>`<option ${c===s.curso?"selected":""}>${c}</option>`).join("")}</select></div><div class="estats" style="margin-bottom:10px"><div class="estat"><b style="color:${L?L.c:"#8fa9b6"}">${avg!==null?(avg/10).toFixed(2):"—"}</b><span>promedio /10</span></div><div class="estat"><b style="color:#34d399">${per.filter(p=>p.pct>=70).length}/${per.length}</b><span>destrezas ≥70%</span></div></div>${per.map(p=>{const l=lvl(p.pct),sj=subjById(p.e.materia);return`<div class="stuev" style="--lc:${l.c}"><div class="t"><span class="chip qchip">P${p.e.parcial}</span><span class="chip mchip" style="--sc:${sj.color}"><i></i>${sj.name}</span><span class="code" style="--sc:${sj.color}">${p.code}</span><b>${esc(p.e.nombre)}</b></div><div class="b"><div class="bar" style="--sc:${l.c}"><i style="width:${p.pct}%"></i></div><span>${r2(p.ob)}/${r2(p.mx)} · ${Math.round(p.pct)}%</span><span class="lvl" style="--lc:${l.c}">${l.k}</span></div><div class="qbreak">${p.qs.map(q=>{const skill=questionSkills(q).find(g=>g.code===p.code),v=skillScore(p.e.notas?.[s.id],q,skill);return`<div class="qb"><b>P${p.e.preguntas.indexOf(q)+1}</b><span class="t">${esc(q.texto)}</span><b>${v===null?"—":v}/${skill.max}</b></div>`;}).join("")}</div><button class="btn sm" style="margin-top:7px" data-st-ex="${p.e.id}">${ic("edit")}Editar notas</button></div>`;}).join("")||'<div class="cbcount" style="padding:12px">Sin notas registradas.</div>'}</div><div class="dwfoot"><button class="btn bprim" id="stS">${ic("check")}Guardar</button><button class="btn bdan" id="stD">${ic("trash")}Eliminar</button></div>`;
 $("#scrim").classList.add("show");$("#drawer").classList.add("show");$("#stX").onclick=closeDrawer;$$("#drawer [data-st-ex]").forEach(b=>b.onclick=()=>{closeDrawer();loadExam(b.dataset.stEx,"cal");});
 $("#stS").onclick=()=>{const n=$("#stN").value.trim(),nc=$("#stC").value;if(n.length<3)return toast("warn","Nombre corto.");const p={};if(nc!==s.curso){S.exams.forEach(e=>{if(e.curso===s.curso&&e.notas&&e.notas[s.id]){delete e.notas[s.id];p["exams/"+e.id+"/notas/"+s.id]=null;}});Object.assign(p,syncKeys(allExamKeys()));}s.nombre=n;s.curso=nc;p["students/"+s.id]=s;push(p,{action:"Editó estudiante",detail:n});renderAll();closeDrawer();toast("ok","Estudiante actualizado.");};
@@ -1465,7 +1504,7 @@ em.hidden=true;const all=[];let h="";
 if(mode==="ex"){h=`<thead><tr><th class="stu">Estudiante</th>${exs.map(e=>`<th style="--sc:${subjById(e.materia).color}">${esc(e.nombre.slice(0,24))}<small>Q${e.quimestre}·P${e.parcial} /${examStats(e).maxT}</small></th>`).join("")}<th>Promedio /10</th><th>Nivel</th><th>Destrezas ≥70%</th></tr></thead><tbody>`;
 h+=st.map(s=>{const ns=[];let dom=0,tot=0;const cells=exs.map(e=>{const st2=examStats(e),r=st2.rows.find(x=>x.s.id===s.id);if(r&&r.nota!==null){ns.push(r.nota);all.push(r.nota*10);st2.ds.forEach(d=>{const rr=d.rows.find(x=>x.s.id===s.id);if(rr){tot++;if(rr.pct>=70)dom++;}});const l=lvl(r.nota*10);return`<td><div class="mcell" style="--lc:${l.c}" data-cell="${e.id}" data-stu="${s.id}">${r2(r.nota).toFixed(2)}</div></td>`;}return`<td><div class="mcell none" data-cell="${e.id}" data-stu="${s.id}">—</div></td>`;}).join("");const av=ns.length?ns.reduce((a,b)=>a+b,0)/ns.length:null,L=av!==null?lvl(av*10):null;return`<tr><td class="stu" data-sopen="${s.id}"><span class="avatar" style="--ac:${avColor(s.id)}">${initials(s.nombre)}</span>${esc(s.nombre)}</td>${cells}<td><b style="color:${L?L.c:"#8fa9b6"}">${av!==null?av.toFixed(2):"—"}</b></td><td>${L?`<span class="lvl" style="--lc:${L.c}">${L.k}</span>`:'<span class="lvl none">S/N</span>'}</td><td style="color:#34d399">${dom}/${tot}</td></tr>`;}).join("")+"</tbody>";}
 else{const codes=[...new Set(exs.flatMap(e=>examCodes(e)))];h=`<thead><tr><th class="stu">Estudiante</th>${codes.map(c=>`<th style="--sc:${subjById(exs.find(e=>e.preguntas.some(q=>questionHasSkill(q,c))).materia).color}" title="${esc(dTxt(c))}">${c}<small>${exs.reduce((a,e)=>a+e.preguntas.filter(q=>questionHasSkill(q,c)).length,0)}p</small></th>`).join("")}<th>Promedio /10</th><th>Nivel</th></tr></thead><tbody>`;
-h+=st.map(s=>{const ps=[];const cells=codes.map(code=>{let ob=0,mx=0,ex=null;exs.forEach(e=>{const g=(e.notas||{})[s.id]||{};const points=scoreParts(gradeColumns(e).filter(x=>x.skill.code===code),g);if(points.n){ob+=points.ob;mx+=points.mx;ex=e;}});if(!mx)return`<td><div class="mcell none" data-stu="${s.id}">—</div></td>`;const p=ob/mx*100;ps.push(p);all.push(p);const l=lvl(p);return`<td><div class="mcell" style="--lc:${l.c}" ${ex?`data-cell="${ex.id}"`:""} data-stu="${s.id}">${Math.round(p)}%</div></td>`;}).join("");const av=ps.length?ps.reduce((a,b)=>a+b,0)/ps.length:null,L=av!==null?lvl(av):null;return`<tr><td class="stu" data-sopen="${s.id}"><span class="avatar" style="--ac:${avColor(s.id)}">${initials(s.nombre)}</span>${esc(s.nombre)}</td>${cells}<td><b style="color:${L?L.c:"#8fa9b6"}">${av!==null?(av/10).toFixed(2):"—"}</b></td><td>${L?`<span class="lvl" style="--lc:${L.c}">${L.k}</span>`:'<span class="lvl none">S/N</span>'}</td></tr>`;}).join("")+"</tbody>";}
+h+=st.map(s=>{const cells=codes.map(code=>{let ob=0,mx=0,ex=null;exs.forEach(e=>{const g=(e.notas||{})[s.id]||{};const points=scoreParts(gradeColumns(e).filter(x=>x.skill.code===code),g);if(points.n){ob+=points.ob;mx+=points.mx;ex=e;}});if(!mx)return`<td><div class="mcell none" data-stu="${s.id}">—</div></td>`;const p=ob/mx*100;const l=lvl(p);return`<td><div class="mcell" style="--lc:${l.c}" ${ex?`data-cell="${ex.id}"`:""} data-stu="${s.id}">${Math.round(p)}%</div></td>`;}).join("");const scores=exs.map(e=>studentExamScore(e,s.id).pct).filter(v=>v!==null);all.push(...scores);const av=scores.length?scores.reduce((sum,value)=>sum+value,0)/scores.length:null,L=av!==null?lvl(av):null;return`<tr><td class="stu" data-sopen="${s.id}"><span class="avatar" style="--ac:${avColor(s.id)}">${initials(s.nombre)}</span>${esc(s.nombre)}</td>${cells}<td><b style="color:${L?L.c:"#8fa9b6"}">${av!==null?(av/10).toFixed(2):"—"}</b></td><td>${L?`<span class="lvl" style="--lc:${L.c}">${L.k}</span>`:'<span class="lvl none">S/N</span>'}</td></tr>`;}).join("")+"</tbody>";}
 t.innerHTML=h;const av=all.length?all.reduce((a,b)=>a+b,0)/all.length:0;$("#calStats").innerHTML=`<span class="calstat">${ic("users")}<b>${st.length}</b> estudiantes</span><span class="calstat">${ic("quiz")}<b>${exs.length}</b> evaluaciones</span><span class="calstat" style="--cc:${lvl(av).c}">${ic("trend")}Promedio <b>${(av/10).toFixed(2)}/10</b></span>`+LV.map(l=>`<span class="calstat" style="--cc:${l.c}"><b>${all.filter(p=>lvl(p).k===l.k).length}</b> ${l.k}</span>`).join("");}
 function initCal(){$("#cCurso").innerHTML=CURSOS.map(c=>`<option>${c}</option>`).join("");$("#cMateria").innerHTML+=SUBJ.map(s=>`<option value="${s.id}">${s.name}</option>`).join("");$("#cAnio").innerHTML=ANIOS.map(a=>`<option ${a===DEFAULT_ANIO?"selected":""}>${a}</option>`).join("");
 ["cCurso","cMateria","cQuim","cAnio"].forEach(i=>$("#"+i).onchange=renderCal);
@@ -1769,10 +1808,14 @@ p.heading("Planilla de avances",rows.length+" registro(s)");
 p.table([{l:"P",w:22},{l:"Curso",w:56},{l:"Materia",w:66},{l:"Docente",w:80},{l:"Codigo",w:64},{l:"Destreza",w:245,wrap:2},{l:"Avance",w:42},{l:"Origen",w:50},{l:"Estado",w:54}],rows.map(r=>["P"+r.parcial,r.curso,subjById(r.materia).name,r.docente,r.code,dTxt(r.code),r.avance+"%",r.override?"Ajustado":(r.evalIds||[]).length?"Evaluacion":"Manual",r.avance>=100?"Concluida":"En proceso"]));
 const revs=Object.values(S.reviews||{});if(revs.length){p.heading("Revisiones de vicerrectoria");p.table([{l:"Grupo",w:230},{l:"Estado",w:80},{l:"Comentario",w:330,wrap:3},{l:"Revisor",w:110}],revs.map(r=>[r.label||"",REV[r.estado]?REV[r.estado].l:r.estado,r.comentario||"",r.by||""]));}
 const obs=gs.filter(g=>g.obs);if(obs.length){p.heading("Observaciones del parcial");p.table([{l:"P",w:22},{l:"Curso",w:60},{l:"Materia",w:75},{l:"Docente",w:90},{l:"Observacion",w:400,wrap:3}],obs.map(g=>["P"+g.parcial,g.curso,subjById(g.materia).name,g.docente,g.obs]));}
-const dl=[];S.exams.forEach(e=>{if(!planMatch(e,f))return;examStats(e).ds.forEach(d=>{if(d.n)dl.push([e.curso,subjById(e.materia).name,d.code,d.description||dTxt(d.code),d.qs.length,d.maxTotal,d.n+"/"+d.total,d.avance+"%",lvl(d.avance).k]);});});
+const dl=[];S.exams.forEach(e=>{if(!planMatch(e,f))return;examStats(e).ds.forEach(d=>{if(d.n)dl.push([e.curso,subjById(e.materia).name,d.code,d.description||dTxt(d.code),d.qs.length,d.maxTotal,d.n+"/"+d.total,r2(d.avg)+"%",lvl(d.avg).k]);});});
 if(dl.length){p.heading("Aprendizajes por destreza evaluada");p.table([{l:"Curso",w:56},{l:"Materia",w:66},{l:"Codigo",w:64},{l:"Destreza",w:228,wrap:2},{l:"Preg.",w:34},{l:"Pts",w:32},{l:"Estud.",w:44},{l:"Logro",w:42},{l:"Nivel",w:40}],dl);}
-const assess=S.exams.filter(e=>planMatch(e,f)).flatMap(e=>gradeColumns(e).map(({q,skill,i})=>[e.nombre,"P"+(i+1),q.texto,skill.code,skillDescription(skill),String(skill.max)]));
-if(assess.length){p.heading("Destrezas y puntaje por pregunta");p.table([{l:"Evaluacion",w:120,wrap:3},{l:"N",w:29},{l:"Pregunta",w:170,wrap:4},{l:"Codigo",w:65},{l:"Destreza",w:216,wrap:8},{l:"Pts",w:38}],assess);}
+
+const assess=S.exams.filter(e=>planMatch(e,f)).flatMap(e=>gradeColumns(e).map(({q,skill,i})=>{
+  const summary=qStats(e,q,skill.code);
+  return [e.nombre,"P"+(i+1),q.texto,skill.code,skillDescription(skill),String(skill.max),summary.n?r2(summary.pct)+"%":"—"];
+}));
+if(assess.length){p.heading("Destrezas y puntaje por pregunta");p.table([{l:"Evaluacion",w:120,wrap:3},{l:"N",w:29},{l:"Pregunta",w:170,wrap:4},{l:"Codigo",w:65},{l:"Destreza",w:174,wrap:8},{l:"Pts",w:38},{l:"Logro",w:42}],assess);}
 });
 download("reporte-ccnn-"+today()+".pdf",bytes,"application/pdf");toast("ok","PDF generado.");}
 const xesc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,"");
@@ -1787,16 +1830,22 @@ sh.push(sheet("Cobertura por grupo",["Anio","Parcial","Curso","Materia","Docente
 sh.push(sheet("Destrezas del plan",["Parcial","Curso","Materia","Docente","Codigo","Destreza","Estado","Avance %","Motivo","Detalle"],gs.flatMap(g=>g.items.map(i=>[g.parcial,g.curso,subjById(g.materia).name,g.docente,i.code,dTxt(i.code),EST[i.estado].l,i.avance,i.j?motivo(i.j.motivo).l:"",i.j?i.j.detalle:""]))));
 const exs=S.exams.filter(e=>planMatch(e,f));
 sh.push(sheet("Preguntas",["Evaluacion","Tipo","Quimestre","Parcial","Curso","Materia","Docente","N","Enunciado","Codigo","Destreza","Puntaje destreza","Puntaje total pregunta"],exs.flatMap(e=>e.preguntas.flatMap((q,i)=>questionSkills(q).map((g,j)=>[e.nombre,e.tipo,e.quimestre,e.parcial,e.curso,subjById(e.materia).name,e.docente,i+1,q.texto,g.code,skillDescription(g),g.max,j===0?q.max:""])))));
-sh.push(sheet("Notas por destreza",["Evaluacion","Curso","Estudiante","Pregunta","Codigo","Destreza","Puntaje obtenido","Puntaje posible"],exs.flatMap(e=>{
+sh.push(sheet("Notas por destreza",["Evaluacion","Curso","Estudiante","Pregunta","Codigo","Destreza","Puntaje obtenido","Puntaje posible","Logro %"],exs.flatMap(e=>{
   const columns=gradeColumns(e);
   return studentsOf(e.curso).flatMap(s=>columns.flatMap(({q,skill,i})=>{
     const score=skillScore(e.notas?.[s.id],q,skill);
-    return score===null?[]:[[e.nombre,e.curso,s.nombre,i+1,skill.code,skillDescription(skill),score,skill.max]];
+    return score===null?[]:[[e.nombre,e.curso,s.nombre,i+1,skill.code,skillDescription(skill),score,skill.max,r2(score/skill.max*100)]];
   }));
 })));
+sh.push(sheet("Notas por pregunta",["Evaluacion","Curso","Estudiante","Pregunta","Puntaje obtenido","Puntaje posible"],exs.flatMap(e=>
+  studentsOf(e.curso).flatMap(s=>questionColumns(e).map(({q,i})=>{
+    const score=questionScore(e.notas?.[s.id],q);
+    return [e.nombre,e.curso,s.nombre,i+1,score?.ob??"",q.max];
+  }))
+)));
 sh.push(sheet("Estudiantes",["Curso","Estudiante"],S.students.map(s=>[s.curso,s.nombre])));
 sh.push(sheet("Calificaciones",["Curso","Estudiante",...exs.map(e=>e.nombre+" /10"),"Promedio /10","Nivel"],CURSOS.filter(c=>exs.some(e=>e.curso===c)).flatMap(c=>studentsOf(c).map(s=>{const ns=[],v=exs.filter(e=>e.curso===c).map(e=>{const r=examStats(e).rows.find(x=>x.s.id===s.id);if(r&&r.nota!==null){ns.push(r.nota);return r2(r.nota);}return"";}),av=ns.length?ns.reduce((a,b)=>a+b,0)/ns.length:null;return[c,s.nombre,...v,av!==null?r2(av):"",av!==null?lvl(av*10).k:"S/N"];}))));
-sh.push(sheet("Aprendizajes",["Curso","Materia","Evaluacion","Codigo","Destreza","Preguntas","Puntaje","Estudiantes","Logro %","Nivel"],exs.flatMap(e=>examStats(e).ds.filter(d=>d.n).map(d=>[e.curso,subjById(e.materia).name,e.nombre,d.code,dTxt(d.code),d.qs.length,d.maxTotal,d.n+"/"+d.total,d.avance,lvl(d.avance).k]))));
+sh.push(sheet("Aprendizajes",["Curso","Materia","Evaluacion","Codigo","Destreza","Preguntas","Puntaje","Estudiantes","Logro %","Nivel"],exs.flatMap(e=>examStats(e).ds.filter(d=>d.n).map(d=>[e.curso,subjById(e.materia).name,e.nombre,d.code,dTxt(d.code),d.qs.length,d.maxTotal,d.n+"/"+d.total,r2(d.avg),lvl(d.avg).k]))));
 sh.push(sheet("Niveles por curso",["Curso","DAR","AAR","PAAR","NAAR"],CURSOS.filter(c=>lv[c]).map(c=>[c,lv[c].DAR,lv[c].AAR,lv[c].PAAR,lv[c].NAAR])));
 sh.push(sheet("Motivos",["Motivo","Cantidad"],MOTIVOS.map(m=>[m.l,justs.filter(j=>j.motivo===m.k).length])));
 sh.push(sheet("Actividad",["Fecha","Usuario","Rol","Accion","Detalle"],S.activity.map(a=>[new Date(a.ts).toLocaleString("es-EC"),a.who,a.role,a.action,a.detail])));
