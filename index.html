@@ -256,7 +256,7 @@ body.institutional-locked #institutionalGate{display:flex}
   <button class="tab" data-tab="pub">Publicar <span class="dot" id="pubDot"></span></button>
  </nav>
  <div class="tacts"><div class="peers" id="peers"></div><button class="cloudchip" id="cloudChip"><i></i><span>Sin conexión</span></button>
-  <button class="bicon" id="bSignOut" title="Cerrar sesión" hidden>Cerrar sesión</button><button class="bicon" id="bTheme" title="Cambiar tema claro/oscuro">🌓</button><button class="bicon" id="bAct" title="Actividad del equipo"></button><button class="btn sm bpdf" id="bPdf"></button><button class="btn sm bxls" id="bXls"></button>
+  <button class="btn sm" id="bScope" hidden>Vista de coordinación</button><button class="btn sm" id="bSwitchAccount" hidden>Cambiar cuenta</button><button class="bicon" id="bSignOut" title="Cerrar sesión" hidden>Cerrar sesión</button><button class="bicon" id="bTheme" title="Cambiar tema claro/oscuro">🌓</button><button class="bicon" id="bAct" title="Actividad del equipo"></button><button class="btn sm bpdf" id="bPdf"></button><button class="btn sm bxls" id="bXls"></button>
   <button class="bicon" id="bJson" title="Respaldo JSON"></button><button class="bicon" id="bImp" title="Importar respaldo"></button><button class="bicon" id="bPrint" title="Imprimir"></button></div>
 </header>
 <main>
@@ -418,9 +418,7 @@ body.institutional-locked #institutionalGate{display:flex}
     <div>
      <div class="field"><label class="lbl">URL de Realtime Database</label><input class="inp" id="pubDb" placeholder="https://mi-colegio-default-rtdb.firebaseio.com"></div>
      <div class="field"><label class="lbl">Sala / institución (quienes usen esta sala comparten datos)</label><input class="inp" id="pubWs" value="Seguimiento-Académico"></div>
-     <div class="grid2"><div class="field"><label class="lbl">Tu nombre</label><input class="inp" id="pubName" placeholder="Ej.: Nancy Maldonado"></div><div class="field"><label class="lbl">Rol (etiqueta, no restringe edición)</label><select class="sel" id="pubRole"><option value="docente">Docente</option><option value="revision">Vicerrectoría</option><option value="admin">Coordinación</option></select></div></div>
-     <div class="field"><label class="lbl">Acceso</label><select class="sel" id="pubAuth"><option value="google">Google · correo institucional (recomendado)</option><option value="mail">Correo y contraseña</option><option value="anon">Anónimo con nombre</option></select></div>
-     <div class="grid2" id="pubMailW" hidden><div class="field"><label class="lbl">Correo</label><input class="inp" id="pubMail" type="email"></div><div class="field"><label class="lbl">Contraseña</label><input class="inp" id="pubPass" type="password" placeholder="mínimo 6 caracteres"></div></div>
+     <div class="grid2"><p class="ctx"><b id="pubName"></b> <span id="pubEmail"></span></p><p class="ctx" id="pubRole"></p></div>
     </div>
    </div>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="pubGoogle" style="width:auto;padding:11px 18px">Iniciar sesión con Google</button><button class="btn bprim" id="pubConnect" style="width:auto;padding:11px 18px"></button><button class="btn" id="pubTest"></button><button class="btn" id="pubOff"></button><button class="btn bdan" id="pubWipe"></button></div>
@@ -638,10 +636,9 @@ function bulkBar(el,set,actions){const n=set.size;el.hidden=!n;if(n)el.innerHTML
 /* ===== persistencia / nube ===== */
 function serialize(){return{asg:S.asg,students:S.students,plans:S.plans,justs:S.justs,rows:S.rows,exams:S.exams,ovr:S.ovr,custom:S.custom,views:S.views,reviews:S.reviews};}
 function saveLocal(){try{localStorage.setItem(LOCAL,JSON.stringify(serialize()));}catch(e){}}
-function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LOCAL)||"null");if(d){Object.assign(S,{asg:d.asg||[],students:d.students||[],plans:d.plans||[],justs:d.justs||[],rows:d.rows||[],exams:d.exams||[],ovr:d.ovr||{},custom:d.custom||[],views:d.views||[],reviews:d.reviews||{}});return true;}}catch(e){}return false;}
 function payloadAll(){const o={};["asg","rows","exams","plans","justs","students","custom","views"].forEach(k=>{const m={};S[k].forEach(x=>{if(x&&x.id)m[x.id]=x;});o[k]=m;});o.ovr={};Object.entries(S.ovr).forEach(([k,v])=>o.ovr[enc(k)]=v);o.reviews=S.reviews||{};o.meta={sala:Cloud.ws,updated:Date.now()};return o;}
-async function push(paths,log){if(Cloud.mode!=="online"){saveLocal();if(log)S.activity.unshift({...log,who:Cloud.me.name||"Local",role:Cloud.me.role,ts:Date.now()}),S.activity=S.activity.slice(0,80);return;}
-try{Cloud.lastWrite=Date.now();const F=Cloud.F, teacher=Cloud.me.role==="docente";
+async function push(paths,log){if(Cloud.mode==="locked")return false;if(Cloud.mode!=="online"){saveLocal();if(log)S.activity.unshift({...log,who:Cloud.me.name||"Local",role:Cloud.me.role,ts:Date.now()}),S.activity=S.activity.slice(0,80);return;}
+try{Cloud.lastWrite=Date.now();const F=Cloud.F,db=Cloud.db,room=base(),actor=Cloud.me,epoch=sessionEpoch,teacher=actor.role==="docente";
 const tag=record=>{
   const matches=S.asg.filter(a=>["curso","materia","anio","docente"].every(k=>a[k]===record[k]));
   const assignment=matches.find(a=>a.id===record.assignmentId)||(matches.length===1?matches[0]:null);
@@ -654,59 +651,125 @@ const updates=Object.fromEntries(Object.entries(paths).map(([path,value])=>{
   if(!SCOPED.includes(collection)||rest.length||!value)return [path,value];
   return [path,id?tag(value):Object.fromEntries(Object.entries(value).map(([key,record])=>[key,tag(record)]))];
 }));
-await F.update(F.ref(Cloud.db,base()),updates);if(log&&!teacher)await F.push(F.ref(Cloud.db,base()+"/activity"),{...log,who:Cloud.me.name||"Anónimo",role:Cloud.me.role,uid:Cloud.uid||"",ts:Date.now()});}
+await F.update(F.ref(db,room),updates);if(log&&!teacher&&epoch===sessionEpoch)await F.push(F.ref(db,room+"/activity"),{...log,who:actor.name,role:actor.role,uid:actor.uid,ts:Date.now()}).catch(()=>{});
+return epoch===sessionEpoch;}
 catch(e){toast("dan","No se pudo guardar en la nube: "+(e.code||e.message));return false;}}
 const base=()=>"ccnn/"+enc(Cloud.ws);
 function hydrate(v){S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
 const now=Date.now();Cloud.peers=Object.entries(v.presence||{}).filter(([id,p])=>p&&now-(p.ts||0)<120000).map(([id,p])=>({id,...p}));buildCatalog();fillAsgSelects();}
-function renderCloud(){const on=Cloud.mode==="online",c=on?(Cloud.connected?"#34d399":"#fbbf24"):"#fbbf24",chip=$("#cloudChip");chip.style.setProperty("--cc",c);chip.querySelector("span").textContent=on?(Cloud.connected?"En línea · "+Cloud.ws:"Reconectando…"):"Sin conexión";chip.setAttribute("data-tip",on?`Sala ${Cloud.ws} · ${Cloud.me.name||"sin nombre"} · ${Cloud.me.role}`:"Los cambios se guardan solo en este navegador");
+function renderCloud(){const on=Cloud.mode==="online",c=on?(Cloud.connected?"#34d399":"#fbbf24"):"#fbbf24",chip=$("#cloudChip");chip.style.setProperty("--cc",c);chip.querySelector("span").textContent=on?Cloud.me.email:"Sin conexión";
+$("#pubName").textContent=on?Cloud.me.name:"";$("#pubEmail").textContent=on?Cloud.me.email:"";$("#pubRole").textContent=on?Cloud.me.role:"";chip.setAttribute("data-tip",on?`Sala ${Cloud.ws} · ${Cloud.me.name||"sin nombre"} · ${Cloud.me.role}`:"Los cambios se guardan solo en este navegador");
 $("#bCloudWarn").hidden=on;$("#pubDot").hidden=on;$("#brandSub").textContent=on?"Seguimiento Académico · tiempo real":"Superior y Bachillerato";
 $("#peers").innerHTML=Cloud.peers.slice(0,5).map(p=>`<span style="--ac:${avColor(p.id)}" data-tip="${esc(p.name||"Usuario")} · ${esc(p.role||"")} · ${esc(p.tab||"")}">${initials(p.name)}</span>`).join("")+(Cloud.peers.length>5?`<span style="--ac:#8fa9b6">+${Cloud.peers.length-5}</span>`:"");
 $("#footInfo").textContent=on?`Sala Seguimiento Académico · ${Cloud.peers.length} conectado(s) · datos en Firebase Realtime Database`:"Modo local · conecta Firebase para trabajo en línea · todo editable y eliminable";
 if(S.tab==="pub")renderPub();}
 const DOMINIO="hopeacademy.edu.ec";
-const STAFF={"principal@hopeacademy.edu.ec":"rector","viceprincipal@hopeacademy.edu.ec":"vicerrector","byron.burbano@hopeacademy.edu.ec":"coordinacion","dayana.vera@hopeacademy.edu.ec":"coordinacion"};
+const institutionalRoles=["rector","vicerrector","coordinacion","admin"];
 const SCOPED=["rows","plans","exams","justs"];
 const FBV="10.12.2",FBB="https://www.gstatic.com/firebasejs/"+FBV+"/";let FBsrc=null;
 const imp=async n=>{if(FBsrc!=="jsd"){try{const m=await import(FBB+"firebase-"+n+".js");FBsrc="gs";return m;}catch(e){if(FBsrc==="gs")throw e;FBsrc="jsd";}}return import("https://cdn.jsdelivr.net/npm/firebase@"+FBV+"/"+n+"/+esm");};
-async function connect(cfg,opts){cfg=cfg||{};if(!cfg.apiKey||!cfg.projectId){toast("warn","Falta apiKey o projectId.");return false;}
-const dbURL=cfg.databaseURL||($("#pubDb")&&$("#pubDb").value.trim())||`https://${cfg.projectId}-default-rtdb.firebaseio.com`;
-Cloud.cfg={...cfg,databaseURL:dbURL};Cloud.ws=(opts.ws||cfg._sala||"Seguimiento Académico").trim();Cloud.me={name:(opts.name||"").trim()||"Usuario",role:opts.role||"docente"};
-try{localStorage.setItem(CFGK,JSON.stringify({cfg:Cloud.cfg,ws:Cloud.ws,me:Cloud.me,authMode:"google",mail:opts.mail||""}));}catch(e){}
-renderCloud();
-try{const A=await imp("app"),D=await imp("database");
-const app=A.getApps().length?A.getApps()[0]:A.initializeApp({apiKey:cfg.apiKey,authDomain:cfg.authDomain||cfg.projectId+".firebaseapp.com",databaseURL:dbURL,projectId:cfg.projectId,storageBucket:cfg.storageBucket,messagingSenderId:cfg.messagingSenderId,appId:cfg.appId});
-Cloud.F=D;Cloud.db=D.getDatabase(app);let u="u"+uid();
-try{const U=await imp("auth"),au=U.getAuth(app);
-if(true){try{
-const cur=await new Promise(r=>{const un=U.onAuthStateChanged(au,x=>{un();r(x);});});
-if(!cur||cur.isAnonymous){
-if(!opts.interactive){Cloud.mode="local";renderCloud();toast("warn","Pulsa «Iniciar sesión con Google» e ingresa con tu correo @"+DOMINIO+".");return false;}
-const gp=new U.GoogleAuthProvider();gp.setCustomParameters({hd:DOMINIO,prompt:"select_account"});await U.signInWithPopup(au,gp);}
-const cu=au.currentUser,em=String(cu.email||"").toLowerCase();
-if(!em.endsWith("@"+DOMINIO)||cu.emailVerified===false){await U.signOut(au);Cloud.mode="local";renderCloud();toast("dan","Solo se permite Google con el correo institucional @"+DOMINIO+".");return false;}
-u=cu.uid;Cloud.signOut=()=>U.signOut(au);Cloud.me={uid:cu.uid,email:em,name:cu.displayName||em,role:Object.hasOwn(STAFF,em)?STAFF[em]:"docente"};
-}catch(er){const c=String(er.code||er.message);Cloud.mode="local";renderCloud();toast("warn",c.includes("popup-closed")||c.includes("cancelled-popup")?"Cerraste la ventana de Google antes de terminar.":c.includes("popup-blocked")?"El navegador bloqueó la ventana. Permite ventanas emergentes e inténtalo otra vez.":c.includes("operation-not-allowed")?"Habilita Google en Firebase Authentication → Método de acceso.":c.includes("unauthorized-domain")?"Autoriza el dominio "+location.hostname+" en Firebase Auth.":"No se pudo iniciar sesión ("+c+").");return false;}}
-else if((opts.authMode||"anon")==="mail"&&opts.mail){try{await U.signInWithEmailAndPassword(au,opts.mail,opts.pass);}catch(er){if(String(er.code).includes("user-not-found")||String(er.code).includes("invalid-credential"))await U.createUserWithEmailAndPassword(au,opts.mail,opts.pass);else throw er;}u=au.currentUser.uid;}
-else u=(await U.signInAnonymously(au)).user.uid;}
-catch(er){const c=String(er.code||er.message);Cloud.mode="local";Cloud.uid=null;renderCloud();toast("dan",c.includes("operation-not-allowed")?"Habilita Google en Firebase Authentication → Método de acceso.":c.includes("unauthorized-domain")?"Autoriza el dominio "+location.hostname+" en Firebase Auth.":"No se pudo verificar tu cuenta institucional ("+c+").");return false;}
-if(!Cloud.me.email)throw new Error("Usa tu cuenta institucional de Google.");
-hydrate({});Cloud.uid=u;Cloud.mode="online";document.body.classList.remove("institutional-locked");const gate=document.getElementById("institutionalGate");if(gate)gate.setAttribute("aria-hidden","true");
-const pr=D.ref(Cloud.db,base()+"/presence/"+enc(u));D.set(pr,{name:Cloud.me.name,role:Cloud.me.role,tab:S.tab,ts:Date.now()});D.onDisconnect(pr).remove();
-clearInterval(Cloud.hb);Cloud.hb=setInterval(()=>{if(Cloud.mode==="online")D.update(pr,{ts:Date.now(),tab:S.tab}).catch(()=>{});},25000);
-Cloud.unsub.forEach(f=>{try{f();}catch(e){}});Cloud.unsub=[];let first=true,rt=null;
-Cloud.unsub.push(D.onValue(D.ref(Cloud.db,".info/connected"),s=>{Cloud.connected=!!s.val();renderCloud();}));
-if(Cloud.me.role==="docente")subscribeTeacher(D);
-else Cloud.unsub.push(D.onValue(D.ref(Cloud.db,base()),snap=>{const v=snap.val()||{};if(first){first=false;if(!Object.keys(v).length){hydrate({});renderAll();toast("info","Sala vacía y lista. Empieza creando las asignaciones docentes.");return;}}
-hydrate(v);const ae=document.activeElement,typing=ae&&ae.dataset&&ae.dataset.g&&Date.now()-Cloud.lastWrite<900;
-if(typing){clearTimeout(rt);rt=setTimeout(()=>{if(!document.activeElement?.dataset?.g)renderAll();},900);renderCloud();}else renderAll();},err=>{Cloud.connected=false;renderCloud();toast("dan","Lectura denegada ("+(err.code||err)+"). Revisa las reglas.");}));
-toast("ok","Conectado · sala "+Cloud.ws);renderCloud();return true;
-}catch(e){Cloud.mode="local";renderCloud();toast("dan","No se pudo conectar: "+(e.message||e));return false;}}
-function subscribeTeacher(D){
+
+let sessionEpoch=0,authBusy=false;
+async function readInstitutionalUser(U,user){
+  if(!user||user.isAnonymous)throw new Error("Inicia sesión con Google institucional.");
+  const {claims,signInProvider}=await U.getIdTokenResult(user);
+  const email=claims.email,name=claims.name||email;
+  if(signInProvider!=="google.com"||claims.email_verified!==true||!isInstitutionalEmail(email)||claims.sub!==user.uid)
+    throw new Error("Usa una cuenta institucional verificada de Google.");
+  return {uid:user.uid,email,name};
+}
+async function readInstitutionalRole(D,db,uid){
+  const checks=await Promise.all(institutionalRoles.map(async role=>{
+    try{await D.get(D.ref(db,"sessionRoles/"+uid+"/"+role));return role;}
+    catch(err){if(!/permission.denied/i.test(String(err.code||err.message)))throw err;return null;}
+  }));
+  return checks.find(Boolean)||"docente";
+}
+function storeSessionConfig(cfg,ws,storage=localStorage){
+  try{storage.setItem(CFGK,JSON.stringify({cfg,ws}));}catch(e){}
+}
+
+function authorityRoomData(room,user,showAll){
+  if(showAll)return room;
+  const assignments=Object.fromEntries(Object.entries(room.asg||{}).filter(([,a])=>a.email===user.email&&(!a.ownerUid||a.ownerUid===user.uid)));
+  const own=Object.values(assignments),courses=new Set(own.map(a=>a.curso)),view={asg:assignments,custom:room.custom,ovr:room.ovr};
+  for(const key of SCOPED)view[key]=Object.fromEntries(Object.entries(room[key]||{}).filter(([,record])=>own.some(a=>belongsToAssignment(record,a))));
+  view.students=Object.fromEntries(Object.entries(room.students||{}).filter(([,s])=>courses.has(s.curso)));
+  return view;
+}
+function roomCallback(epoch,fn){
+  return (...args)=>{if(epoch===sessionEpoch&&Cloud.mode==="online")fn(...args);};
+}
+async function connect(cfg,opts={}){
+  if(authBusy||!opts.interactive)return false;
+  if(!cfg?.apiKey||!cfg.projectId)return toast("warn","Falta apiKey o projectId."),false;
+  authBusy=true;
+  let authApi,authInstance;
+  try{
+    await endSession();
+    const epoch=sessionEpoch;
+    const databaseURL=cfg.databaseURL||$("#pubDb")?.value.trim()||"https://"+cfg.projectId+"-default-rtdb.firebaseio.com";
+    Cloud.cfg={...cfg,databaseURL};Cloud.ws=(opts.ws||cfg._sala||"Seguimiento Académico").trim();
+    storeSessionConfig(Cloud.cfg,Cloud.ws);
+    const A=await imp("app"),D=await imp("database"),U=await imp("auth");
+    const appName="hca-session-"+sessionEpoch;
+    const app=A.initializeApp(Cloud.cfg,appName);
+    Cloud.dispose=()=>A.deleteApp(app);
+    authApi=U;
+    authInstance=U.initializeAuth(app,{persistence:U.inMemoryPersistence,popupRedirectResolver:U.browserPopupRedirectResolver});
+    const provider=new U.GoogleAuthProvider();
+    provider.setCustomParameters({hd:DOMINIO,prompt:"select_account"});
+    const result=await U.signInWithPopup(authInstance,provider);
+    const identity=await readInstitutionalUser(U,result.user);
+    const db=D.getDatabase(app);
+    const profile=D.ref(db,"teacherProfiles/"+identity.uid);
+    const registered=await D.runTransaction(profile,p=>({...identity,createdAt:p?.createdAt??D.serverTimestamp(),lastSeen:D.serverTimestamp()}),{applyLocally:false});
+    if(!registered.committed)throw new Error("No se pudo registrar el perfil institucional.");
+    const role=await readInstitutionalRole(D,db,identity.uid);
+    if(epoch!==sessionEpoch||authInstance.currentUser?.uid!==identity.uid)throw new Error("La cuenta cambió durante el acceso.");
+    Cloud.db=db;Cloud.F=D;Cloud.uid=identity.uid;Cloud.me={...identity,role};
+    Cloud.signOut=()=>U.signOut(authInstance);Cloud.mode="online";
+    Cloud.unsub.push(U.onIdTokenChanged(authInstance,async user=>{
+      if(epoch!==sessionEpoch)return;
+      try{
+        const latest=await readInstitutionalUser(U,user);
+        if(epoch!==sessionEpoch)return;
+        if(latest.uid!==identity.uid||latest.email!==identity.email||await readInstitutionalRole(D,db,identity.uid)!==role){
+          if(epoch===sessionEpoch)await endSession();
+        }
+      }catch(err){if(epoch===sessionEpoch)await endSession();}
+    }));
+    const presence=D.ref(db,base()+"/presence/"+identity.uid);
+    Cloud.presence=presence;
+    D.set(presence,{name:identity.name,role,tab:S.tab,ts:Date.now()}).catch(()=>{});
+    D.onDisconnect(presence).remove().catch(()=>{});
+    Cloud.hb=setInterval(roomCallback(epoch,()=>D.update(presence,{ts:Date.now(),tab:S.tab}).catch(()=>{})),25000);
+    Cloud.unsub.push(D.onValue(D.ref(db,".info/connected"),roomCallback(epoch,s=>{Cloud.connected=!!s.val();renderCloud();})));
+    if(role==="docente")subscribeTeacher(D,epoch);
+    else{
+      Cloud.unsub.push(D.onValue(D.ref(db,base()),roomCallback(epoch,s=>{
+        Cloud.room=s.val()||{};
+        hydrate(authorityRoomData(Cloud.room,Cloud.me,Cloud.globalView));
+        if(!document.activeElement?.dataset?.g)renderAll();else renderCloud();
+      }),roomCallback(epoch,()=>toast("dan","No se pudo leer la sala."))));
+      Cloud.unsub.push(D.onValue(D.ref(db,"teacherProfiles"),roomCallback(epoch,s=>{Cloud.directory=vals(s.val());}),roomCallback(epoch,()=>{Cloud.directory=[];})));
+    }
+    document.body.classList.remove("institutional-locked");
+    document.getElementById("institutionalGate")?.setAttribute("aria-hidden","true");
+    renderAll();
+    return true;
+  }catch(err){
+    if(authInstance&&!Cloud.signOut)await authApi.signOut(authInstance).catch(()=>{});
+    await endSession().catch(()=>{});
+    toast("dan","No se pudo abrir la sesión institucional: "+(err.code||err.message));
+    return false;
+  }finally{authBusy=false;}
+}
+function subscribeTeacher(D,epoch){
   const room=base(), email=Cloud.me.email, entries=new Map();
   let assignments={};
   const draw=()=>{
-    if(Cloud.mode!=="online"||Cloud.me.email!==email)return;
+    if(epoch!==sessionEpoch||Cloud.mode!=="online"||Cloud.me.email!==email)return;
     const view={asg:assignments};
     for(const k of SCOPED)view[k]=Object.assign({},...[...entries.values()].map(v=>v[k]));
     hydrate(view);renderAll();
@@ -714,7 +777,8 @@ function subscribeTeacher(D){
   const query=(k,field,value)=>D.query(D.ref(Cloud.db,room+"/"+k),D.orderByChild(field),D.equalTo(value));
   const clear=()=>{for(const entry of entries.values())entry.stop.forEach(fn=>fn());entries.clear();};
   Cloud.unsub.push(clear,D.onValue(query("asg","email",email),snap=>{
-    assignments=snap.val()||{};
+    if(epoch!==sessionEpoch)return;
+    assignments=Object.fromEntries(Object.entries(snap.val()||{}).filter(([,a])=>!a.ownerUid||a.ownerUid===Cloud.uid));
     for(const [id,entry] of entries)if(!Object.hasOwn(assignments,id)){entry.stop.forEach(fn=>fn());entries.delete(id);}
     for(const id of Object.keys(assignments)){
       if(entries.has(id))continue;
@@ -727,24 +791,33 @@ function subscribeTeacher(D){
     draw();
   },()=>{assignments={};clear();draw();toast("dan","No se pudieron cargar tus asignaciones.");}));
 }
-async function disconnect(){
-  const signOut=Cloud.signOut;
-  Cloud.signOut=null;
-  Cloud.unsub.forEach(stop=>stop());Cloud.unsub=[];clearInterval(Cloud.hb);
-  if(Cloud.db&&Cloud.uid)Cloud.F.remove(Cloud.F.ref(Cloud.db,base()+"/presence/"+Cloud.uid)).catch(()=>{});
-  Cloud.mode="local";Cloud.connected=false;Cloud.uid=null;Cloud.peers=[];Cloud.me={name:"",role:"docente"};
-  activeAssignmentId="";X.id=null;X.d=blankE();X.dirty=false;
+
+async function endSession(){
+  sessionEpoch++;
+  const {signOut,dispose,presence,F}=Cloud;
+  Cloud.unsub.splice(0).forEach(stop=>stop());
+  clearInterval(Cloud.hb);
+  Object.assign(Cloud,{mode:"locked",connected:false,uid:null,me:{name:"",role:"docente"},directory:[],room:null,globalView:false,peers:[],lastWrite:0,signOut:null,dispose:null,presence:null,F:null,db:null,hb:null});
+  activeAssignmentId="";X.id=null;X.d=blankE();X.dirty=false;X.sub="datos";X.gs="";X.gsort="nombre";
+  S.sel.clear();Object.values(SEL).forEach(set=>set.clear());
   document.body.classList.add("institutional-locked");
   document.getElementById("institutionalGate")?.setAttribute("aria-hidden","false");
-  closeModal();hydrate({});fillExam();renderAll();
-  try{if(signOut)await signOut();toast("info","Sesi\u00f3n cerrada.");}
-  catch(e){toast("dan","No se pudo cerrar la sesi\u00f3n de Google.");}
+  closeModal();closeDrawer();
+  for(const id of ["drawer","gTable","calTable","qList","rList","exList","tbody","asgBody","planBody","justBody","myPlanList","oldPlanList","pubName","pubEmail","pubRole"])if($("#"+id))$("#"+id).innerHTML="";
+  $("#fAsg").value="";$("#xAsg").value="";$("#gSearch").value="";$("#elQ").value="";$("#fQ").value="";S.f.q="";
+  hydrate({});fillExam();setTab("ini");renderAll();
+  if(presence)F.remove(presence).catch(()=>{});
+  try{if(signOut)await signOut();}finally{if(dispose)await dispose();}
+}
+async function disconnect(){
+  try{await endSession();toast("info","Sesión cerrada.");}
+  catch(e){toast("dan","La sesión se bloqueó. Vuelve a iniciar sesión con Google.");}
 }
 function parseCfg(t){t=String(t||"").trim();if(!t)return null;try{const j=JSON.parse(t);if(j&&typeof j==="object")return j;}catch(e){}const o={};["apiKey","authDomain","databaseURL","projectId","storageBucket","messagingSenderId","appId"].forEach(k=>{const m=t.match(new RegExp(k+"\\s*[:=]\\s*[\"'`]([^\"'`]+)"));if(m)o[k]=m[1];});return Object.keys(o).length?o:null;}
 /* ===== asignaciones ===== */
 const isInstitutionalEmail=email=>typeof email==="string"&&/^[^@\s]+@hopeacademy[.]edu[.]ec$/.test(email);
 function assignmentDirectory(){
-  const accounts=new Map();
+  const accounts=new Map((Cloud.directory||[]).filter(p=>isInstitutionalEmail(p.email)).map(p=>[p.email,{docente:p.name,email:p.email,ownerUid:p.uid}]));
   for(const {docente,email,ownerUid} of S.asg){
     if(!isInstitutionalEmail(email)||!docente)continue;
     const existing=accounts.get(email);
@@ -886,7 +959,7 @@ const _fillA=fillAsgSelects;fillAsgSelects=function(){_fillA.apply(this,argument
 const _fillE=fillExam;fillExam=function(){_fillE.apply(this,arguments);autoAsg("#xAsg");};
 
 function canRecoverPlans(){
-  return Cloud.mode==="online"&&!!Cloud.me.uid&&Object.hasOwn(STAFF,Cloud.me.email);
+  return Cloud.mode==="online"&&!!Cloud.me.uid&&Cloud.me.role!=="docente";
 }
 const ownAssignments=()=>S.asg.filter(a=>a.email===Cloud.me.email);
 const needsPlanRecovery=plan=>!plan.assignmentId||!assignmentFor(plan)?.email;
@@ -943,7 +1016,8 @@ function openPlanRecovery(plan){
 }
 function renderMyAssignments(){
   const online=Cloud.mode==="online",year=$("#myYear");
-  $("#myAssignments").hidden=!online;$("#bSignOut").hidden=!online;
+  $("#myAssignments").hidden=!online;$("#bSignOut").hidden=!online;$("#bSwitchAccount").hidden=!online;
+  $("#bScope").hidden=!online||Cloud.me.role==="docente";$("#bScope").textContent=Cloud.globalView?"Volver a mis datos":"Vista de coordinación";
   if(!online)return;
   const own=ownAssignments();
   const years=[...new Set(own.map(a=>a.anio))].sort().reverse();
@@ -1157,13 +1231,15 @@ if(d.preguntas.some(q=>!(+q.max>0)||!q.texto.trim())){X.sub="preg";renderExamAll
 
 const previousId=X.id,previous=S.exams.find(e=>e.id===previousId);
 if(previousId&&!previous)return toast("warn","La evaluación ya no está disponible."),false;
-const snapshot=S.exams.slice(),oldRows=cloneE(S.rows);
+const snapshot=S.exams.slice(),oldRows=cloneE(S.rows),epoch=sessionEpoch;
 const e={...cloneE(d),id:previous?.id||uid(),ts:previous?.ts||Date.now(),upd:Date.now(),by:Cloud.me.name};
 if(previous)S.exams[S.exams.indexOf(previous)]=e;else S.exams.unshift(e);
 const paths={["exams/"+e.id]:e,...syncKeys([...(previous?examKeys(previous):[]),...examKeys(e)])};
 savingExam=true;
 try{
-  if(await push(paths,{action:"Guardó evaluación",detail:e.nombre+" · "+e.preguntas.length+" preguntas"})===false){
+  const saved=await push(paths,{action:"Guardó evaluación",detail:e.nombre+" · "+e.preguntas.length+" preguntas"});
+  if(epoch!==sessionEpoch)return false;
+  if(saved===false){
     S.exams=snapshot;S.rows=oldRows;return false;
   }
   if(X.d!==d)return true;
@@ -1274,7 +1350,7 @@ function persistGrades(changes){
 async function persistQuestionGrades(changes){
   const d=X.d,saved=S.exams.find(e=>e.id===X.id);
   if(!saved)return false;
-  const oldGrades=cloneE(d.notas||{}),oldRows=cloneE(S.rows),paths={};
+  const oldGrades=cloneE(d.notas||{}),oldRows=cloneE(S.rows),paths={},epoch=sessionEpoch;
   for(const {sid,column,value} of changes){
     const q=column.q,grades=d.notas[sid]=d.notas[sid]||{},score=boundedScore(value,q.max);
     const old=questionScore(grades,q);
@@ -1287,7 +1363,9 @@ async function persistQuestionGrades(changes){
   Object.assign(paths,syncKeys(examKeys(saved)));
   savingGrades=true;
   try{
-    if(await push(paths)===false){
+    const result=await push(paths);
+    if(epoch!==sessionEpoch)return false;
+    if(result===false){
       d.notas=oldGrades;saved.notas=cloneE(oldGrades);S.rows=oldRows;return false;
     }
     return true;
@@ -1309,12 +1387,14 @@ function replaceExamGrades(notas,action){return queueGradeWrite(()=>writeExamGra
 async function writeExamGrades(notas,action){
   const d=X.d,saved=S.exams.find(e=>e.id===X.id);
   if(!saved)return false;
-  const oldGrades=d.notas,oldRows=cloneE(S.rows);
+  const oldGrades=d.notas,oldRows=cloneE(S.rows),epoch=sessionEpoch;
   d.notas=cloneE(notas);saved.notas=cloneE(notas);
   const paths={["exams/"+X.id+"/notas"]:Object.keys(notas).length?notas:null,...syncKeys(examKeys(saved))};
   savingGrades=true;
   try{
-    if(await push(paths,{action,detail:d.nombre})===false){
+    const result=await push(paths,{action,detail:d.nombre});
+    if(epoch!==sessionEpoch)return false;
+    if(result===false){
       d.notas=oldGrades;saved.notas=cloneE(oldGrades);S.rows=oldRows;return false;
     }
     return true;
@@ -1867,7 +1947,11 @@ if(Cloud.mode==="online"){Cloud.F.remove(Cloud.F.ref(Cloud.db,base())).then(()=>
 fillAsgSelects();renderAll();},"Borrar todo");}
 $("#bWipe").onclick=wipeAll;
 /* ===== publicar ===== */
-const RULES="{\n  \"rules\": {\n    \"ccnn\": {\n      \"$sala\": {\n        \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (auth.token.email === 'principal@hopeacademy.edu.ec' || auth.token.email === 'viceprincipal@hopeacademy.edu.ec' || auth.token.email === 'byron.burbano@hopeacademy.edu.ec' || auth.token.email === 'dayana.vera@hopeacademy.edu.ec')\",\n        \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (auth.token.email === 'principal@hopeacademy.edu.ec' || auth.token.email === 'viceprincipal@hopeacademy.edu.ec' || auth.token.email === 'byron.burbano@hopeacademy.edu.ec' || auth.token.email === 'dayana.vera@hopeacademy.edu.ec')\",\n        \"activity\": {\n          \".indexOn\": [\n            \"ts\"\n          ]\n        },\n        \"asg\": {\n          \".indexOn\": [\n            \"email\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'email' && query.equalTo === auth.token.email\"\n        },\n        \"rows\": {\n          \".indexOn\": [\n            \"assignmentId\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email\",\n          \"$id\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))\"\n          }\n        },\n        \"plans\": {\n          \".indexOn\": [\n            \"assignmentId\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email\",\n          \"$id\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))\"\n          }\n        },\n        \"exams\": {\n          \".indexOn\": [\n            \"assignmentId\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email\",\n          \"$id\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))\"\n          }\n        },\n        \"justs\": {\n          \".indexOn\": [\n            \"assignmentId\"\n          ],\n          \".read\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && query.orderByChild === 'assignmentId' && query.equalTo != null && root.child('ccnn').child($sala).child('asg').child(query.equalTo).child('email').val() === auth.token.email\",\n          \"$id\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && (!data.exists() || (data.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(data.child('assignmentId').val()).child('email').val() === auth.token.email)) && (!newData.exists() || (newData.child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('email').val() === auth.token.email && newData.child('curso').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('curso').val() && newData.child('materia').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('materia').val() && newData.child('anio').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('anio').val() && newData.child('docente').val() === root.child('ccnn').child($sala).child('asg').child(newData.child('assignmentId').val()).child('docente').val()))\"\n          }\n        },\n        \"presence\": {\n          \"$uid\": {\n            \".write\": \"auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && auth.uid === $uid\"\n          }\n        }\n      }\n    }\n  }\n}";
+async function readRulesFile(){
+  const response=await fetch(new URL("database.rules.json",document.baseURI));
+  if(!response.ok)throw new Error("No se pudo cargar database.rules.json.");
+  return JSON.stringify(await response.json(),null,2);
+}
 const FJSON=`{
   "hosting": {
     "public": "public",
@@ -1895,15 +1979,20 @@ function renderPub(){const on=Cloud.mode==="online";
 $("#pubStatus").innerHTML=kpiHTML([["cloud",on?"En línea":"Local","conexión",on?"#34d399":"#fbbf24"],["key",Cloud.cfg&&Cloud.cfg.projectId?Cloud.cfg.projectId:"sin proyecto","proyecto Firebase","#38bdf8"],["users",Cloud.peers.length,"conectados","#a78bfa"],["link",S.asg.length,"asignaciones","#2dd4bf"]]);
 if(!$("#pubCfg").value&&Cloud.cfg)$("#pubCfg").value=JSON.stringify(Cloud.cfg,null,2);
 if(Cloud.cfg&&Cloud.cfg.databaseURL&&!$("#pubDb").value)$("#pubDb").value=Cloud.cfg.databaseURL;$("#pubWs").value=Cloud.ws;
-const files=[["index.html","HTML configurado con tu Firebase y sala",configuredHTML(),"text/html","#2dd4bf","file"],["firebase.json","Hosting + reglas",FJSON,"application/json","#fbbf24","cloud"],["database.rules.json","Solo usuarios autenticados por sala",RULES,"application/json","#fb7185","key"],[".nojekyll","Para GitHub Pages"," ","text/plain","#8fa9b6","file"],["github-pages.yml","Workflow opcional",GHYML,"text/yaml","#a78bfa","file"]];
+const files=[["index.html","HTML configurado con tu Firebase y sala",configuredHTML(),"text/html","#2dd4bf","file"],["firebase.json","Hosting + reglas",FJSON,"application/json","#fbbf24","cloud"],["database.rules.json","Identidad y permisos de Firebase",null,"application/json","#fb7185","key"],[".nojekyll","Para GitHub Pages"," ","text/plain","#8fa9b6","file"],["github-pages.yml","Workflow opcional",GHYML,"text/yaml","#a78bfa","file"]];
 $("#pubFiles").innerHTML=files.map((f,i)=>`<div class="filecard" style="--fc:${f[4]}"><span class="fi">${ic(f[5])}</span><span class="ft"><b>${f[0]}</b><span>${f[1]}</span></span><button class="btn sm" data-file="${i}">${ic("download")}Descargar</button></div>`).join("");
-$("#pubFiles").onclick=e=>{const b=e.target.closest("[data-file]");if(!b)return;const f=files[+b.dataset.file];download(f[0],f[2],f[3]);toast("ok",f[0]+" descargado.");};
-const steps=[["Firebase: crea el proyecto","#2dd4bf",["console.firebase.google.com → crear proyecto (plan Spark, gratis).","Build → Realtime Database → Crear base de datos.","Build → Authentication → Sign-in method → habilita <b>Anónimo</b>.","Project settings → Tus apps → Web → copia <b>firebaseConfig</b>."]],
-["Pega la configuración","#38bdf8",["Pega el firebaseConfig arriba y verifica la <b>databaseURL</b>.","Escribe la sala, tu nombre y tu rol.","Pulsa <b>Guardar y conectar</b>: la barra debe decir «En línea».","La sala arranca vacía: crea las asignaciones docentes."]],
+$("#pubFiles").onclick=async e=>{
+  const b=e.target.closest("[data-file]");if(!b)return;
+  const f=files[+b.dataset.file];
+  try{download(f[0],f[2]??await readRulesFile(),f[3]);toast("ok",f[0]+" descargado.");}
+  catch(err){toast("warn","Descarga database.rules.json desde el repositorio.");}
+};
+const steps=[["Firebase: crea el proyecto","#2dd4bf",["console.firebase.google.com → crear proyecto (plan Spark, gratis).","Build → Realtime Database → Crear base de datos.","Build → Authentication → Sign-in method → habilita <b>Google</b>.","Project settings → Tus apps → Web → copia <b>firebaseConfig</b>."]],
+["Pega la configuración","#38bdf8",["Pega el firebaseConfig arriba y verifica la <b>databaseURL</b>.","Escribe el nombre de la sala. Google proporciona la identidad.","Pulsa <b>Guardar y conectar</b>: la barra debe decir «En línea».","La sala arranca vacía: crea las asignaciones docentes."]],
 ["Firebase Hosting","#fbbf24",["Descarga el index.html configurado y firebase.json.","Crea la carpeta <b>public</b> y pon dentro el index.html.","Ejecuta los comandos.","URL: https://TU-PROYECTO.web.app"]],
 ["GitHub Pages","#a78bfa",["Sube index.html (configurado) + .nojekyll a la raíz del repo.","Settings → Pages → Deploy from a branch → main / root.","URL: https://USUARIO.github.io/REPO/","Opcional: workflow en .github/workflows/."]],
 ["Autoriza los dominios","#fb7185",["Authentication → Settings → Authorized domains.","Agrega <b>USUARIO.github.io</b> y tu dominio propio.","localhost y *.web.app ya están autorizados.","Sin esto verás «auth/unauthorized-domain»."]],
-["Comparte con los docentes","#34d399",["Envía la URL y el nombre exacto de la sala.","Cada docente entra con su nombre y crea sus asignaciones.","Vicerrectoría entra con rol Vicerrectoría y revisa.","Todos ven los mismos datos en tiempo real."]]];
+["Comparte con los docentes","#34d399",["Envía la URL y el nombre exacto de la sala.","Cada docente entra con su cuenta institucional de Google.","Las autoridades revisan las asignaciones desde Vista de coordinación.","Los datos disponibles dependen de los permisos en Firebase."]]];
 $("#pubGuide").innerHTML=steps.map((s,i)=>`<div class="card step" style="--sc:${s[1]}"><span class="sn">${i+1}</span><h3>${s[0]}</h3><ol>${s[2].map(x=>`<li>${x}</li>`).join("")}</ol>${i===2?`<div class="cmd">npm i -g firebase-tools
 firebase login
 firebase deploy --only hosting,database<button class="bicon" data-copy="1">${ic("copy")}</button></div>`:""}${i===3?`<div class="cmd">git init
@@ -1913,20 +2002,37 @@ git branch -M main
 git remote add origin https://github.com/USUARIO/REPO.git
 git push -u origin main<button class="bicon" data-copy="2">${ic("copy")}</button></div>`:""}</div>`).join("");
 $("#pubGuide").onclick=e=>{const b=e.target.closest("[data-copy]");if(b)copyTxt(b.parentElement.textContent.replace(/\s*$/,""));};
-$("#rulesBox").innerHTML=esc(RULES)+`<button class="bicon" id="cpRules">${ic("copy")}</button>`;$("#cpRules").onclick=()=>copyTxt(RULES);
+$("#rulesBox").innerHTML=`Archivo database.rules.json <button class="btn sm" id="cpRules">Copiar reglas</button>`;$("#cpRules").onclick=async()=>{try{copyTxt(await readRulesFile());}catch(e){toast("warn","Abre database.rules.json desde el repositorio.");}};
 $("#pubOff").disabled=!on;$("#pubWipe").disabled=!on&&!(S.asg.length||S.rows.length);}
 async function diag(){const box=$("#pubDiagBox"),rows=[];const add=(ok,t,d)=>rows.push(`<div class="diag ${ok===true?"ok":ok===false?"bad":"wait"}"><span class="di">${ic(ok===true?"check":ok===false?"x":"alert")}</span><span class="dd">${t}<small>${d||""}</small></span></div>`);
 add(location.protocol!=="file:",location.protocol==="file:"?"Archivo abierto como file://":"Servido por "+location.host,location.protocol==="file:"?"Súbelo a hosting: la autenticación requiere http(s).":"Correcto.");
 const cfg=parseCfg($("#pubCfg").value)||Cloud.cfg;add(!!(cfg&&cfg.apiKey&&cfg.projectId),"Configuración",cfg&&cfg.projectId?"Proyecto "+cfg.projectId:"Pega el firebaseConfig.");
 const db=(cfg&&cfg.databaseURL)||$("#pubDb").value.trim();add(!!db,"Realtime Database",db||"Falta databaseURL.");
 add(Cloud.mode==="online","Conexión",Cloud.mode==="online"?"Sala "+Cloud.ws:"Pulsa Guardar y conectar.");
-add(!!Cloud.uid,"Autenticación",Cloud.uid?"uid "+Cloud.uid.slice(0,12)+"…":"Habilita Anónimo en Authentication.");
+add(!!Cloud.uid,"Autenticación",Cloud.uid?"uid "+Cloud.uid.slice(0,12)+"…":"Habilita Google en Authentication.");
 if(Cloud.mode==="online"){try{const F=Cloud.F,ref=F.ref(Cloud.db,base()+"/_diag");await F.set(ref,{ts:Date.now()});await F.remove(ref);add(true,"Escritura y borrado","Las reglas permiten guardar.");}catch(e){add(false,"Escritura denegada",(e.code||e.message)+" · publica database.rules.json");}}
 box.innerHTML=rows.join("");}
-window.loginGoogle=async function(){const gateBtn=document.getElementById("institutionalLogin"),gateStatus=document.getElementById("institutionalStatus");if(gateBtn)gateBtn.disabled=true;if(gateStatus)gateStatus.textContent="Abriendo Google para verificar tu cuenta…";try{$("#pubAuth").value="google";$("#pubMailW").hidden=true;}catch(e){}const cfg=Cloud.cfg||FIREBASE_CONFIG;const ok=await connect(cfg,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:"google",interactive:true});if(gateBtn)gateBtn.disabled=false;if(gateStatus)gateStatus.textContent=ok?"Acceso verificado.":"No se pudo validar la cuenta. Inténtalo nuevamente con tu correo institucional.";try{diag();}catch(e){}return ok;};
+window.loginGoogle=async function(){
+  if(authBusy)return false;
+  const button=$("#institutionalLogin"),status=$("#institutionalStatus");
+  if(button)button.disabled=true;
+  if(status)status.textContent="Abriendo Google para verificar tu cuenta…";
+  try{
+    const ok=await connect(Cloud.cfg||FIREBASE_CONFIG,{ws:Cloud.ws,interactive:true});
+    if(status)status.textContent=ok?"Acceso verificado.":"Selecciona tu cuenta institucional e inténtalo nuevamente.";
+    return ok;
+  }finally{if(button)button.disabled=false;}
+};
 const institutionalLogin=document.getElementById("institutionalLogin");if(institutionalLogin)institutionalLogin.addEventListener("click",()=>window.loginGoogle());
-function initPub(){$("#pubGoogle").onclick=()=>loginGoogle();$("#bGoogle").onclick=()=>loginGoogle();$("#pubAuth").onchange=e=>$("#pubMailW").hidden=e.target.value!=="mail";
-$("#pubConnect").onclick=async()=>{const cfg=parseCfg($("#pubCfg").value);if(!cfg)return toast("warn","Pega un firebaseConfig válido.");if($("#pubDb").value.trim())cfg.databaseURL=$("#pubDb").value.trim();const b=$("#pubConnect");b.disabled=true;b.textContent="Conectando…";await connect(cfg,{ws:$("#pubWs").value,name:$("#pubName").value,role:$("#pubRole").value,authMode:$("#pubAuth").value,mail:$("#pubMail").value.trim(),pass:$("#pubPass").value,interactive:true});b.disabled=false;b.innerHTML=ic("cloud")+"Guardar y conectar";diag();};
+function initPub(){$("#pubGoogle").onclick=()=>loginGoogle();$("#bGoogle").onclick=()=>loginGoogle();$("#bSwitchAccount").onclick=()=>loginGoogle();
+$("#bScope").onclick=()=>{
+  if(Cloud.mode!=="online"||Cloud.me.role==="docente"||!Cloud.room)return;
+  Cloud.globalView=!Cloud.globalView;closeModal();closeDrawer();activeAssignmentId="";
+  X.id=null;X.d=blankE();X.dirty=false;X.sub="datos";
+  S.sel.clear();Object.values(SEL).forEach(set=>set.clear());
+  hydrate(authorityRoomData(Cloud.room,Cloud.me,Cloud.globalView));fillExam();setTab("ini");renderAll();
+};
+$("#pubConnect").onclick=async()=>{const cfg=parseCfg($("#pubCfg").value);if(!cfg)return toast("warn","Pega un firebaseConfig válido.");if($("#pubDb").value.trim())cfg.databaseURL=$("#pubDb").value.trim();const b=$("#pubConnect");b.disabled=true;b.textContent="Conectando…";await connect(cfg,{ws:$("#pubWs").value,interactive:true});b.disabled=false;b.innerHTML=ic("cloud")+"Guardar y conectar";diag();};
 $("#pubTest").onclick=diag;$("#pubOff").onclick=disconnect;$("#bSignOut").onclick=disconnect;$("#pubWipe").onclick=wipeAll;}
 function openAct(){$("#drawer").innerHTML=`<div class="dwhead"><span class="avatar lg" style="--ac:#38bdf8">${ic("bell")}</span><h3>Actividad del equipo</h3><button class="bicon" id="acX">${ic("x")}</button></div><div class="dwbody"><p style="font-size:12px;color:var(--mut);margin-bottom:10px">${Cloud.mode==="online"?"Registro compartido de la sala "+esc(Cloud.ws):"Registro de esta sesión local"}.</p>${S.activity.length?S.activity.map(a=>`<div class="actitem"><span class="avatar" style="--ac:${avColor(a.who||a.uid)}">${initials(a.who)}</span><span class="at"><b>${esc(a.action||"")}</b><small>${esc(a.detail||"")}</small><small>${esc(a.who||"")} · ${esc(a.role||"")} · ${new Date(a.ts||Date.now()).toLocaleString("es-EC")}</small></span></div>`).join(""):'<div class="empty">'+ic("bell")+'<b>Sin actividad todavía</b>Los cambios aparecerán aquí.</div>'}</div><div class="dwfoot"><button class="btn" id="acC" style="flex:1">Cerrar</button></div>`;
 $("#scrim").classList.add("show");$("#drawer").classList.add("show");$("#acX").onclick=closeDrawer;$("#acC").onclick=closeDrawer;}
@@ -1968,13 +2074,13 @@ $("#bPdf").innerHTML=ic("pdf")+"PDF";$("#bXls").innerHTML=ic("xls")+"Excel";$("#
 $("#pubConnect").innerHTML=ic("cloud")+"Guardar y conectar";$("#pubTest").innerHTML=ic("check")+"Probar conexión";$("#pubOff").innerHTML=ic("x")+"Desconectar";$("#pubWipe").innerHTML=ic("trash")+"Vaciar datos";
 $$("[data-png]").forEach(b=>b.innerHTML=ic("download"));
 let saved=null;try{saved=JSON.parse(localStorage.getItem(CFGK)||"null");}catch(e){}
-if(saved&&saved.me){Cloud.me=saved.me;$("#pubName").value=saved.me.name||"";$("#pubRole").value=saved.me.role||"docente";$("#pubAuth").value=saved.authMode||"google";$("#pubMail").value=saved.mail||"";$("#pubMailW").hidden=(saved.authMode||"anon")!=="mail";}
-loadLocal();buildCatalog();X.d=blankE();
+if(saved)storeSessionConfig(saved.cfg,saved.ws);
+Cloud.mode="locked";buildCatalog();X.d=blankE();
 initReg();initEval();initCal();initSeg();initEst();initCat();initPub();fillAsgSelects();fillExam();renderAll();
 const emb=FIREBASE_CONFIG&&FIREBASE_CONFIG.apiKey&&FIREBASE_CONFIG.projectId;
 if(emb&&location.hash!=="#admin"){const st=document.createElement("style");st.textContent='[data-tab="pub"],#bConnect2,#bGuide2,#pubDot{display:none!important}';document.head.appendChild(st);}
-if(emb){Cloud.cfg=FIREBASE_CONFIG;Cloud.ws=FIREBASE_CONFIG._sala||"Seguimiento Académico";$("#pubCfg").value=JSON.stringify(FIREBASE_CONFIG,null,2);connect(FIREBASE_CONFIG,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:"google"});}
-else if(saved&&saved.cfg&&saved.cfg.apiKey){Cloud.cfg=saved.cfg;Cloud.ws=saved.ws||"Seguimiento Académico";$("#pubCfg").value=JSON.stringify(saved.cfg,null,2);$("#pubWs").value=Cloud.ws;connect(saved.cfg,{ws:Cloud.ws,name:Cloud.me.name,role:Cloud.me.role,authMode:"google",mail:saved.mail});}
+if(emb){Cloud.cfg=FIREBASE_CONFIG;Cloud.ws=FIREBASE_CONFIG._sala||"Seguimiento Académico";$("#pubCfg").value=JSON.stringify(FIREBASE_CONFIG,null,2);}
+else if(saved?.cfg?.apiKey){Cloud.cfg=saved.cfg;Cloud.ws=saved.ws||"Seguimiento Académico";$("#pubCfg").value=JSON.stringify(saved.cfg,null,2);$("#pubWs").value=Cloud.ws;}
 else setTimeout(()=>toast("info","Empieza por «Seguimiento → Asignaciones docentes»: allí defines qué docente da cada curso y materia."),900);
 addEventListener("beforeunload",()=>{if(Cloud.mode==="online"&&Cloud.uid){try{Cloud.F.remove(Cloud.F.ref(Cloud.db,base()+"/presence/"+enc(Cloud.uid)));}catch(e){}}});
 </script>
