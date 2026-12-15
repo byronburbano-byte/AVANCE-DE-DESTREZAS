@@ -60,7 +60,10 @@ header{position:sticky;top:0;z-index:60;background:rgba(22,60,106,.93);backdrop-
 #tabs .tab{min-height:36px;white-space:normal;overflow-wrap:anywhere}
 .tab{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;border:1px solid transparent;background:none;color:var(--mut);font:600 12px var(--fb);cursor:pointer;transition:.2s;white-space:nowrap}.tab:hover{color:var(--tx);background:var(--s2)}.tab.on{color:#052e2b;background:linear-gradient(135deg,var(--teal),#5eead4);box-shadow:0 4px 16px rgba(45,212,191,.35)}.tab .n{font:700 10px var(--fm);background:rgba(0,0,0,.25);padding:1px 6px;border-radius:99px}.tab.on .n{background:rgba(255,255,255,.35)}.tab .dot{width:7px;height:7px;border-radius:50%;background:var(--dan);box-shadow:0 0 8px var(--dan)}
 .cloudchip{display:inline-flex;align-items:center;gap:7px;font:700 11px var(--fm);padding:6px 11px;border-radius:99px;border:1px solid var(--line2);background:var(--s2);color:var(--mut);cursor:pointer;white-space:nowrap}.cloudchip i{width:8px;height:8px;border-radius:50%;background:var(--cc,#8fa9b6);box-shadow:0 0 8px var(--cc,#8fa9b6);animation:pulse 2.4s infinite}@keyframes pulse{50%{opacity:.45}}
-.peers{display:flex;align-items:center}.peers span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 9.5px var(--fd);color:#08131c;background:var(--ac,#2dd4bf);border:2px solid #1a4577;margin-left:-7px}
+.peers{display:flex;align-items:center;flex:none;max-width:100%}
+.peers.profile-peers{display:none}
+@media(max-width:780px){.header-panel .profile-peers:not(:empty){display:flex;padding:4px 6px}}
+.peers span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 9.5px var(--fd);color:#08131c;background:var(--ac,#2dd4bf);border:2px solid #1a4577;margin-left:-7px}
 main{max-width:1560px;margin:0 auto;padding:18px 18px 30px}
 .card{background:linear-gradient(180deg,var(--s1),#1d4a80);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
 .reveal{animation:up .55s cubic-bezier(.2,.7,.3,1) both;animation-delay:var(--d,0s)}@keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
@@ -287,6 +290,7 @@ body.institutional-locked #institutionalGate{display:flex}
     <div class="header-panel">
      <span class="header-profile-name" id="headerProfileName"></span>
      <span class="header-profile-email" id="headerProfileEmail"></span>
+     <div class="peers profile-peers" id="profilePeers" aria-label="Usuarios conectados"></div>
      <button class="btn sm" id="bScope" hidden>Vista de coordinación</button>
      <button class="btn sm" id="bSwitchAccount" hidden>Cambiar cuenta</button>
      <button class="btn sm" id="bSignOut" hidden>Cerrar sesión</button>
@@ -717,7 +721,7 @@ return epoch===sessionEpoch;}
 catch(e){toast("dan","No se pudo guardar en la nube: "+(e.code||e.message));return false;}}
 const base=()=>"ccnn/"+enc(Cloud.ws);
 function hydrate(v){S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
-const now=Date.now();Cloud.peers=Object.entries(v.presence||{}).filter(([id,p])=>p&&now-(p.ts||0)<120000).map(([id,p])=>({id,...p}));buildCatalog();fillAsgSelects();}
+buildCatalog();fillAsgSelects();}
 function renderCloud(){const on=Cloud.mode==="online",c=on?(Cloud.connected?"#34d399":"#fbbf24"):"#fbbf24",chip=$("#cloudChip");chip.style.setProperty("--cc",c);chip.querySelector("span").textContent=on?(Cloud.connected?"En línea":"Reconectando…"):"Sin conexión";
 $("#headerProfile").hidden=!on;
 if(!on)$("#headerProfile").open=false;
@@ -726,10 +730,82 @@ $("#headerProfileName").textContent=on?Cloud.me.name:"";
 $("#headerProfileEmail").textContent=on?Cloud.me.email:"";
 $("#pubName").textContent=on?Cloud.me.name:"";$("#pubEmail").textContent=on?Cloud.me.email:"";$("#pubRole").textContent=on?Cloud.me.role:"";chip.setAttribute("data-tip",on?`Sala ${Cloud.ws} · ${Cloud.me.name||"sin nombre"} · ${Cloud.me.role}`:"Los cambios se guardan solo en este navegador");
 $("#bCloudWarn").hidden=on;$("#pubDot").hidden=on;$("#brandSub").textContent=on?"Seguimiento Académico · tiempo real":"Superior y Bachillerato";
-$("#peers").innerHTML=Cloud.peers.slice(0,5).map(p=>`<span style="--ac:${avColor(p.id)}" data-tip="${esc(p.name||"Usuario")} · ${esc(p.role||"")} · ${esc(p.tab||"")}">${initials(p.name)}</span>`).join("")+(Cloud.peers.length>5?`<span style="--ac:#8fa9b6">+${Cloud.peers.length-5}</span>`:"");
-$("#footInfo").textContent=on?`Sala Seguimiento Académico · ${Cloud.peers.length} conectado(s) · datos en Firebase Realtime Database`:"Modo local · conecta Firebase para trabajo en línea · todo editable y eliminable";
-if(S.tab==="pub")renderPub();}
+renderPresence();}
+
+
+const presenceRoles={docente:"Docente",coordinacion:"Coordinación",rector:"Rectoría",vicerrector:"Vicerrectoría",admin:"Administración"};
+const presenceLifetime=75000;
+function presenceInitials(name){
+  const words=String(name).split("@")[0].split(/[\s._-]+/u).filter(Boolean);
+  if(!words.length)return "";
+  return (Array.from(words[0])[0]+(words.length>1?Array.from(words.at(-1))[0]:"")).toLocaleUpperCase("es");
+}
+function presencePeers(snapshot,now){
+  const peers=[];
+  for(const [id,record] of Object.entries(snapshot||{})){
+    let latest=null;
+    for(const session of Object.values(record?.sessions||{})){
+      if(session?.uid!==id||typeof session.name!=="string"||!session.name.trim()||!Object.hasOwn(presenceRoles,session.role)||!Number.isFinite(session.ts))continue;
+      if(session.ts>now+10000||now-session.ts>presenceLifetime)continue;
+      if(!latest||session.ts>latest.ts)latest=session;
+    }
+    if(latest)peers.push({id,name:latest.name.trim(),role:latest.role});
+  }
+  return peers.sort((a,b)=>a.name.localeCompare(b.name,"es")||a.id.localeCompare(b.id));
+}
+function renderPresence(){
+  const session=Cloud.presenceState,online=Cloud.mode==="online"&&Cloud.connected&&session;
+  const roster=online?presencePeers(session.roster,Date.now()+session.offset):[];
+  if(online&&session.ready){
+    const self={id:Cloud.uid,name:Cloud.me.name,role:Cloud.me.role};
+    const index=roster.findIndex(p=>p.id===self.id);
+    if(index>=0)roster.splice(index,1);
+    roster.unshift(self);
+  }
+  Cloud.peers=roster;
+  const shown=roster.slice(0,5).map(p=>{
+    const label=p.name+" · "+presenceRoles[p.role];
+    return '<span style="--ac:'+avColor(p.id)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+esc(presenceInitials(p.name))+'</span>';
+  }).join("")+(roster.length>5?'<span title="Más usuarios conectados">+'+(roster.length-5)+'</span>':"");
+  for(const id of ["peers","profilePeers"]){
+    const container=$("#"+id);
+    if(container&&container.innerHTML!==shown)container.innerHTML=shown;
+  }
+  $("#footInfo").textContent=Cloud.mode==="online"?"Sala "+Cloud.ws+" · "+roster.length+" conectado(s)":"Sesión sin conexión.";
+}
+function startPresence(D,db,epoch){
+  const identity=Cloud.me,ref=D.push(D.ref(db,base()+"/presence/"+identity.uid+"/sessions"));
+  const state={ref,roster:{},offset:0,ready:false,connection:0,pending:false};
+  Cloud.presenceState=state;
+  const active=()=>epoch===sessionEpoch&&Cloud.mode==="online"&&Cloud.presenceState===state;
+  const publish=()=>D.set(ref,{uid:identity.uid,name:identity.name,role:identity.role,ts:D.serverTimestamp()});
+  const refresh=async()=>{
+    if(!active()||!Cloud.connected||state.pending)return;
+    const connection=state.connection;
+    state.pending=true;
+    try{
+      if(!state.ready)await D.onDisconnect(ref).remove();
+      if(!active()||!Cloud.connected||connection!==state.connection)return;
+      await publish();
+      if(active()&&Cloud.connected&&connection===state.connection){state.ready=true;renderPresence();}
+    }catch(err){
+      if(active()&&connection===state.connection){state.ready=false;renderPresence();}
+    }finally{if(connection===state.connection)state.pending=false;}
+  };
+  Cloud.unsub.push(D.onValue(D.ref(db,".info/serverTimeOffset"),roomCallback(epoch,s=>{state.offset=Number(s.val())||0;})));
+  if(identity.role!=="docente"){
+    Cloud.unsub.push(D.onValue(D.ref(db,base()+"/presence"),roomCallback(epoch,s=>{state.roster=s.val()||{};renderPresence();}),roomCallback(epoch,()=>{state.roster={};renderPresence();})));
+  }
+  Cloud.unsub.push(D.onValue(D.ref(db,".info/connected"),roomCallback(epoch,s=>{
+    Cloud.connected=s.val()===true;
+    state.connection++;state.ready=false;state.pending=false;
+    renderCloud();
+    if(Cloud.connected)refresh();
+  })));
+  Cloud.hb=setInterval(roomCallback(epoch,()=>{renderPresence();refresh();}),20000);
+}
 const DOMINIO="hopeacademy.edu.ec";
+
 const institutionalRoles=["rector","vicerrector","coordinacion","admin"];
 const SCOPED=["rows","plans","exams","justs"];
 const FBV="10.12.2",FBB="https://www.gstatic.com/firebasejs/"+FBV+"/";let FBsrc=null;
@@ -805,12 +881,7 @@ async function connect(cfg,opts={}){
         }
       }catch(err){if(epoch===sessionEpoch)await endSession();}
     }));
-    const presence=D.ref(db,base()+"/presence/"+identity.uid);
-    Cloud.presence=presence;
-    D.set(presence,{name:identity.name,role,tab:S.tab,ts:Date.now()}).catch(()=>{});
-    D.onDisconnect(presence).remove().catch(()=>{});
-    Cloud.hb=setInterval(roomCallback(epoch,()=>D.update(presence,{ts:Date.now(),tab:S.tab}).catch(()=>{})),25000);
-    Cloud.unsub.push(D.onValue(D.ref(db,".info/connected"),roomCallback(epoch,s=>{Cloud.connected=!!s.val();renderCloud();})));
+    startPresence(D,db,epoch);
     if(role==="docente")subscribeTeacher(D,epoch);
     else{
       Cloud.unsub.push(D.onValue(D.ref(db,base()),roomCallback(epoch,s=>{
@@ -860,10 +931,10 @@ function subscribeTeacher(D,epoch){
 
 async function endSession(){
   sessionEpoch++;
-  const {signOut,dispose,presence,F}=Cloud;
+  const {signOut,dispose,presenceState,F,connected}=Cloud;
   Cloud.unsub.splice(0).forEach(stop=>stop());
   clearInterval(Cloud.hb);
-  Object.assign(Cloud,{mode:"locked",connected:false,uid:null,me:{name:"",role:"docente"},directory:[],room:null,globalView:false,peers:[],lastWrite:0,signOut:null,dispose:null,presence:null,F:null,db:null,hb:null});
+  Object.assign(Cloud,{mode:"locked",connected:false,uid:null,me:{name:"",role:"docente"},directory:[],room:null,globalView:false,peers:[],lastWrite:0,signOut:null,dispose:null,presenceState:null,F:null,db:null,hb:null});
   activeAssignmentId="";X.id=null;X.d=blankE();X.dirty=false;X.sub="datos";X.gs="";X.gsort="nombre";
   S.sel.clear();Object.values(SEL).forEach(set=>set.clear());
   document.body.classList.add("institutional-locked");
@@ -872,7 +943,7 @@ async function endSession(){
   for(const id of ["drawer","gTable","calTable","qList","rList","exList","tbody","asgBody","planBody","justBody","myPlanList","oldPlanList","pubName","pubEmail","pubRole"])if($("#"+id))$("#"+id).innerHTML="";
   $("#fAsg").value="";$("#xAsg").value="";$("#gSearch").value="";$("#elQ").value="";$("#fQ").value="";S.f.q="";
   hydrate({});fillExam();setTab("ini");renderAll();
-  if(presence)F.remove(presence).catch(()=>{});
+  if(presenceState&&connected)await Promise.race([F.remove(presenceState.ref).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,700))]);
   try{if(signOut)await signOut();}finally{if(dispose)await dispose();}
 }
 async function disconnect(){
@@ -2122,7 +2193,6 @@ $$("#iniQa [data-go]").forEach(b=>b.onclick=()=>setTab(b.dataset.go));
 $("#bTheme").onclick=()=>{const d=document.documentElement,n=d.dataset.theme==="light"?"dark":"light";d.dataset.theme=n;try{localStorage.setItem("hca_theme",n);}catch(e){}};
 function setTab(t){S.tab=t;$$("#tabs .tab").forEach(b=>{const active=b.dataset.tab===t;b.classList.toggle("on",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});["ini","reg","eval","cal","seg","est","cat","aud","pub"].forEach(k=>{const s=$("#tab-"+k);s.hidden=k!==t;if(k===t){s.classList.remove("reveal");void s.offsetWidth;s.classList.add("reveal");}});
 if(t==="ini")renderIni();if(t==="eval")renderExamAll();if(t==="cal")renderCal();if(t==="seg")renderSeg();if(t==="est")renderEst();if(t==="cat")renderCatalog();if(t==="aud")renderAudit();if(t==="pub"){renderPub();diag();}
-if(Cloud.mode==="online"&&Cloud.uid){try{Cloud.F.update(Cloud.F.ref(Cloud.db,base()+"/presence/"+enc(Cloud.uid)),{tab:t,ts:Date.now()});}catch(e){}}
 scrollTo({top:0,behavior:"smooth"});}
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(b)setTab(b.dataset.tab);};
 $("#cloudChip").onclick=()=>{if(FIREBASE_CONFIG.apiKey&&location.hash!=="#admin"){if(Cloud.mode!=="online")loginGoogle();return;}setTab("pub");$("#pubCfg").focus();};
@@ -2162,7 +2232,6 @@ if(emb&&location.hash!=="#admin"){const st=document.createElement("style");st.te
 if(emb){Cloud.cfg=FIREBASE_CONFIG;Cloud.ws=FIREBASE_CONFIG._sala||"Seguimiento Académico";$("#pubCfg").value=JSON.stringify(FIREBASE_CONFIG,null,2);}
 else if(saved?.cfg?.apiKey){Cloud.cfg=saved.cfg;Cloud.ws=saved.ws||"Seguimiento Académico";$("#pubCfg").value=JSON.stringify(saved.cfg,null,2);$("#pubWs").value=Cloud.ws;}
 else setTimeout(()=>toast("info","Empieza por «Seguimiento → Asignaciones docentes»: allí defines qué docente da cada curso y materia."),900);
-addEventListener("beforeunload",()=>{if(Cloud.mode==="online"&&Cloud.uid){try{Cloud.F.remove(Cloud.F.ref(Cloud.db,base()+"/presence/"+enc(Cloud.uid)));}catch(e){}}});
 </script>
 </body>
 </html>
