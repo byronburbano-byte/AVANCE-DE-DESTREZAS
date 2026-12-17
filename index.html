@@ -248,6 +248,19 @@ html[data-theme="light"] tbody tr:hover{background:rgba(37,99,235,.06)}
 .ini .ring b{font:800 30px var(--fd);display:block}.ini .ring span{color:var(--mut);font-size:12.5px}
 .ini .qa{display:grid;gap:8px}.ini .qa .btn{justify-content:flex-start;padding:11px 13px}
 .ini .emp{color:var(--mut);font-size:13px;padding:6px 0}
+.modal.wide:has(#imRows){width:min(1180px,100%);gap:15px}
+#imRows{overflow:auto;max-height:46vh}
+.imGrid{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1.45fr) 86px minmax(0,.65fr);gap:10px;padding:12px 6px;border-bottom:1px solid var(--line);align-items:start;font-size:13px;overflow-wrap:anywhere}
+.imGrid[hidden]{display:none}
+.imGrid textarea{min-height:72px;resize:vertical}
+.imGrid .inp{min-width:0;width:100%;padding:8px}
+.imGrid p{margin:6px 0;line-height:1.45}
+#imSummary{background:#edf6ff;color:#174875;padding:13px;border-radius:12px;font-weight:600}
+#imRows summary,.modal:has(#imRows) summary{cursor:pointer;color:var(--mut);padding:7px 0}
+.imChoice{display:block;text-align:left;background:transparent;border:0;padding:8px;color:inherit;cursor:pointer}
+.imChoice:hover{background:#eef6ff}
+[id^="imResults"]{max-height:185px;overflow:auto}
+@media(max-width:760px){#imHead{display:none}.imGrid{grid-template-columns:64px minmax(0,1fr)}.imGrid>div:first-of-type{grid-column:1/-1}}
 </style>
 <style>
 /* Acceso institucional obligatorio: la aplicación permanece oculta hasta validar Google. */
@@ -788,7 +801,7 @@ await F.update(F.ref(db,room),updates);if(log&&!teacher&&epoch===sessionEpoch)aw
 return epoch===sessionEpoch;}
 catch(e){toast("dan","No se pudo guardar en la nube: "+(e.code||e.message));return false;}}
 const base=()=>"ccnn/"+enc(Cloud.ws);
-function hydrate(v){S.courseRosters=v.courseRosters||{};S.rosterStates=v.rosterStates||{};S.rosterReady=v.rosterVersion===1;S.rosterVersionError=typeof v.rosterVersion==="string"?v.rosterVersion:"";S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));if(X.id&&X.d){const saved=S.exams.find(e=>e.id===X.id);if(saved){X.d.notas=cloneE(saved.notas);if(saved.classList)X.d.classList=cloneE(saved.classList);else delete X.d.classList;}}S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
+function hydrate(v){S.loadedPlans=v.loadedPlans;S.courseRosters=v.courseRosters||{};S.rosterStates=v.rosterStates||{};S.rosterReady=v.rosterVersion===1;S.rosterVersionError=typeof v.rosterVersion==="string"?v.rosterVersion:"";S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));if(X.id&&X.d){const saved=S.exams.find(e=>e.id===X.id);if(saved){X.d.notas=cloneE(saved.notas);if(saved.classList)X.d.classList=cloneE(saved.classList);else delete X.d.classList;}}S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
 buildCatalog();fillAsgSelects();
 if(Cloud.me.role==="docente"&&S.asg.length){
   const course=$("#cCurso"),year=$("#cAnio"),available=S.asg.filter(a=>a.anio===year.value);
@@ -1092,7 +1105,7 @@ function subscribeTeacher(D,epoch){
         if(roster)(visibleRosters[a.anio]??={})[course]=roster;
       }
     }
-    const view={asg:assignments,courseRosters:visibleRosters,rosterStates:rosterSubscription?.states,rosterVersion:rosterSubscription?.version};
+    const view={loadedPlans:new Set([...entries].filter(([,entry])=>entry.plans).map(([id])=>id)),asg:assignments,courseRosters:visibleRosters,rosterStates:rosterSubscription?.states,rosterVersion:rosterSubscription?.version};
     for(const k of SCOPED)view[k]=Object.assign({},...[...entries.values()].map(v=>v[k]));
     hydrate(view);refreshRosterView();if(!document.activeElement?.dataset?.g)renderAll();else renderCloud();
   };
@@ -1536,7 +1549,7 @@ if(changed||(x.evalIds||[]).length)x.override=true;
 const paths={["rows/"+x.id]:x};if(changed)Object.assign(paths,syncKeys([oldKey,k]));push(paths,{action:"Editó registro",detail:x.code+" · "+x.avance+"%"});renderAll();closeDrawer();toast("ok","Registro actualizado.");};}
 function closeDrawer(){$("#drawer").classList.remove("show");$("#scrim").classList.remove("show");}
 $("#scrim").onclick=closeDrawer;
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(!$("#modalWrap").hidden)closeModal();else if($("#drawer").classList.contains("show"))closeDrawer();}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if($("#modalBox").inert)return;if(!$("#modalWrap").hidden)closeModal();else if($("#drawer").classList.contains("show"))closeDrawer();}});
 /* ===== evaluaciones ===== */
 let X={id:null,sub:"datos",d:null,dirty:false,gs:"",gsort:"nombre"};
 const cloneE=e=>JSON.parse(JSON.stringify(e));
@@ -1548,23 +1561,35 @@ function newExam(){const a=activeAssignment()||asgById(X.d?.asgId),c=a?{asgId:a.
 function fillExam(){const d=X.d;$("#xAsg").innerHTML='<option value="">Seleccione asignación...</option>'+asgOptions(d.asgId);$("#xAsg").disabled=!!X.id;$("#xNombre").value=d.nombre;$("#xTipo").value=d.tipo;$("#xFecha").value=d.fecha;fillParcial();$$("#xMetodo button").forEach(b=>b.classList.toggle("on",b.dataset.m===d.metodo));$("#xUmbral").value=d.umbral;$("#xUmbralOut").textContent=d.umbral+"%";$("#xUmbral").style.setProperty("--p",(d.umbral-50)*2+"%");$("#xUmbralWrap").hidden=d.metodo!=="dom";}
 const markDirty=()=>{X.dirty=true;$("#exDirty").hidden=false;};
 
+function curriculumCode(value){
+  return String(value??"").normalize("NFKC").replace(/[\s\p{Cf}]/gu,"").replace(/\.+$/,"").toUpperCase();
+}
 function examCurriculum(exam){
-  const assignment=asgById(exam.asgId);
+  const assignment=asgById(exam.asgId)||asgById(exam.assignmentId)||assignmentFor(exam);
   if(!assignment)return {assignment:null,periods:[],items:new Map(),missing:[]};
   const term=Number(exam.quimestre),partial=Number(exam.parcial);
   const termPeriods=[term*3-2,term*3-1,term*3];
   const periods=exam.tipo==="Examen Quimestral"?termPeriods:[partial];
   if(![1,2].includes(term)||!periods.every(p=>termPeriods.includes(p)))return {assignment,periods:[],items:new Map(),missing:[]};
-  const compatible=new Map(destFor(assignment.materia,assignment.curso,assignment.anio).map(d=>[d.code,d]));
+  const compatible=new Map(destFor(assignment.materia,assignment.curso,assignment.anio).map(d=>[curriculumCode(d.code),d]));
   const items=new Map(),missing=[];
   for(const period of periods){
-    const plans=S.plans.filter(p=>belongsToAssignment(p,assignment)&&Number(p.parcial)===period);
+    const plans=S.plans.filter(p=>{
+      const id=p.assignmentId||p.asgId;
+      const matches=id?String(id)===String(assignment.id):p.docente===assignment.docente;
+      return matches&&p.curso===assignment.curso&&subjectMatches(p.materia,assignment.materia)&&
+        p.anio===assignment.anio&&Number(p.parcial)===period&&(!p.quimestre||Number(p.quimestre)===term);
+    });
     if(!plans.length)missing.push(period);
     for(const plan of plans){
-      const texts=new Map((plan.destrezas||[]).map(d=>[d.code,d.text]));
-      for(const code of plan.codes||[]){
-        const d=compatible.get(code);
-        if(d&&!items.has(code))items.set(code,{...d,text:texts.get(code)||d.text});
+      const texts=new Map(vals(plan.destrezas).filter(Boolean).map(d=>[curriculumCode(d.code),d.text]));
+      const codes=vals(plan.codes).filter(Boolean);
+      for(const raw of codes.length?codes:texts.keys()){
+        const key=curriculumCode(raw),d=compatible.get(key);
+        if(!d)continue;
+        if(!items.has(d.code))items.set(d.code,{...d,text:texts.get(key)||d.text,periods:[]});
+        const included=items.get(d.code).periods;
+        if(!included.includes(period))included.push(period);
       }
     }
   }
@@ -1664,7 +1689,7 @@ savingExam=true;
 try{
   const saved=await push(paths,{action:"Guardó evaluación",detail:e.nombre+" · "+e.preguntas.length+" preguntas"});
   if(epoch!==sessionEpoch)return false;
-  if(saved===false){
+  if(saved!==true){
     S.exams=snapshot;S.rows=oldRows;return false;
   }
   if(X.d!==d)return true;
@@ -1726,7 +1751,7 @@ function questionImportRows(rows,{allowPositional=false,sheet=""}={}){
   if(header<0&&!allowPositional)return null;
   const columns=header<0?{number:-1,text:0,codes:1,points:2,weights:3}:questionImportColumns(rows[header]);
   return rows.slice(header+1).flatMap((row,i)=>{
-    if(!row.some(v=>String(v??"").trim()))return [];
+    if(![columns.text,columns.codes,columns.points,columns.number].some(i=>String(row[i]??"").trim()))return [];
     return [{source:[sheet,header+i+2].filter(Boolean).join(" · "),number:String(row[columns.number]??""),
       texto:String(row[columns.text]??""),codes:String(row[columns.codes]??""),max:String(row[columns.points]??""),weights:String(row[columns.weights]??"")}];
   });
@@ -1761,35 +1786,34 @@ function loadQuestionWorkbookReader(){
 }
 function readQuestionWorkbook(reader,bytes){
   const workbook=reader.read(bytes,{type:"array",cellFormula:false,cellHTML:false});
-  const rows=workbook.SheetNames.flatMap(sheet=>{
-    const cells=reader.utils.sheet_to_json(workbook.Sheets[sheet],{header:1,raw:true,defval:"",blankrows:true});
-    return questionImportRows(cells,{sheet})||[];
-  });
-  if(!rows.length)throw new Error("No encontré preguntas con encabezados de enunciado, destrezas y puntaje.");
-  return rows;
+  const named=name=>workbook.SheetNames.find(s=>s.normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase()===name);
+  const sheet=named("evaluacion")||named("preguntas");
+  if(!sheet)throw new Error("Selecciona un libro con la hoja Evaluación o Preguntas.");
+  const cells=reader.utils.sheet_to_json(workbook.Sheets[sheet],{header:1,raw:true,defval:"",blankrows:true});
+  const rows=questionImportRows(cells,{sheet});
+  if(!rows)throw new Error("Revisa los encabezados de pregunta, código y puntaje.");
+  return rows.filter(r=>!/^Escribe aquí (la primera pregunta|una pregunta con varias destrezas)$/i.test(r.texto.trim()));
 }
 const normalizeQuestionPrompt=text=>String(text??"").trim().normalize("NFC").toLocaleLowerCase("es").replace(/\s+/g," ");
 function validateQuestionImport(rows,allowed,existing){
-  const used=new Set(existing.map(q=>normalizeQuestionPrompt(q.texto)));
-  const known=new Map([...allowed].map(([code,d])=>[code.toUpperCase(),d]));
-  return rows.map(row=>{
-    const texto=row.texto.trim(),key=normalizeQuestionPrompt(texto);
-    const tokens=row.codes.split(/[,;|\r\n]+/).map(c=>c.trim().replace(/\.$/,"").toUpperCase()).filter(Boolean);
+  const used=new Set(existing.map((q,i)=>Number(q.number||i+1)));
+  const known=new Map([...allowed].map(([code,d])=>[curriculumCode(code),d]));
+  return rows.map((row,index)=>{
+    const texto=row.texto.trim(),number=Number(row.number.trim()||index+1);
+    const tokens=row.codes.split(/[,;|\r\n]+/).map(curriculumCode).filter(Boolean);
     const links=tokens.map(code=>known.get(code)),codes=links.map((d,i)=>d?.code||tokens[i]);
-    const max=num(row.max.trim()),weights=row.weights.trim()?row.weights.split(/[|;\r\n]+/).map(x=>num(x.trim())):undefined;
+    const max=num(row.max.trim());
     const errors=[];
     if(!texto)errors.push("Falta el enunciado.");
     if(!codes.length)errors.push("Faltan los códigos de destreza.");
     if(links.some(link=>!link))errors.push("Fuera de la planificación: "+codes.filter((_,i)=>!links[i]).join(", ")+".");
     if(new Set(codes).size!==codes.length)errors.push("Hay destrezas repetidas.");
     if(!Number.isFinite(max)||max<=0)errors.push("Ingresa un puntaje positivo.");
-    else if(codes.length){
-      const skills=weights?codes.map((code,i)=>({code,max:weights[i]})):distributePoints(codes.map(code=>({code})),max);
-      if((weights&&weights.length!==codes.length)||!validAllocation({skills,max}))errors.push("El reparto debe sumar el puntaje total.");
-    }
-    if(key&&used.has(key))errors.push("Esta pregunta ya existe en la evaluación o en otra fila válida.");
-    if(!errors.length)used.add(key);
-    return {texto,codes,links,max,weights,errors,ok:errors.length===0};
+    else if(codes.length&&pointUnits(max)<codes.length)errors.push("Puntaje insuficiente para repartir.");
+    if(!Number.isSafeInteger(number)||number<1)errors.push("Escribe un número de pregunta válido.");
+    else if(used.has(number))errors.push("El número ya existe. Revisa si ya importaste esta pregunta.");
+    used.add(number);
+    return {number,texto,codes,links,max,errors,ok:errors.length===0};
   });
 }
 function questionCsvRow(q){
@@ -1798,70 +1822,164 @@ function questionCsvRow(q){
 }
 const questionCsvHeaders=["Enunciado","Códigos","Puntaje","Reparto","Descripciones"];
 
+async function plannedQuestions(draft){
+  const assignment=asgById(draft.asgId)||asgById(draft.assignmentId);
+  if(!assignment)throw new Error("Selecciona una asignación en Datos.");
+  const epoch=sessionEpoch;
+  for(let i=0;S.loadedPlans&&!S.loadedPlans.has(assignment.id);i++){
+    if(epoch!==sessionEpoch||draft!==X.d||i>=80||!Cloud.connected)throw new Error("No se pudo sincronizar la planificación. Reintenta cuando haya conexión.");
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  if(draft!==X.d||epoch!==sessionEpoch||!Cloud.connected)throw new Error("Comprueba la conexión y la evaluación seleccionada.");
+  const scope=examCurriculum(draft);
+  if(!scope.items.size)throw new Error("Revisa la planificación de la asignatura y el período seleccionados.");
+  return scope;
+}
+function questionTemplate(reader,draft,scope){
+  const skills=[...scope.items.values()],book=reader.utils.book_new();
+  function addSheet(name,widths,rows){
+    const sheet=reader.utils.aoa_to_sheet(rows);
+    sheet["!cols"]=widths.map(wch=>({wch}));
+    sheet["!rows"]=rows.map((row,i)=>({hpt:i?Math.max(24,18*Math.ceil(String(row[1]).length/(widths[1]*.8))):30}));
+    reader.utils.book_append_sheet(book,sheet,name);
+  }
+  addSheet("Evaluación",[26,62,38,16],[["Número de pregunta","Pregunta","Código de destreza","Puntaje"]]);
+  addSheet("Destrezas disponibles",[25,95,24],[["Código curricular","Descripción completa","Parcial"],...skills.map(s=>[s.code,s.text,s.periods.map(p=>"P"+p).join(", ")])]);
+  addSheet("Instrucciones",[24,90],[
+    ["Evaluación",draft.nombre||subjById(draft.materia).name],
+    ["Asignación",[draft.docente,subjById(draft.materia).name,courseLabel(draft.curso),draft.anio,"Q"+draft.quimestre,scope.periods.map(p=>"P"+p).join(", ")].join(" · ")],
+    ["1. Preguntas","Llena Evaluación desde la fila 2. Usa un número distinto para cada pregunta."],
+    ["2. Destrezas","Elige un código de la lista o escribe varios separados por coma, punto y coma, salto de línea o |."],
+    ["3. Puntaje","Escribe el total de la pregunta. Se reparte por igual entre sus destrezas."],
+    ["Ejemplo","1   |   Selección múltiple   |   "+skills.slice(0,2).map(s=>s.code).join(", ")+"   |   2"],
+    ["4. Importar","Guarda el archivo, súbelo a la misma evaluación, revisa las filas y pulsa Importar evaluación."]
+  ]);
+  book.Workbook={Names:[{Name:"CodigosHCA",Ref:"'Destrezas disponibles'!$A$2:$A$"+(skills.length+1)}]};
+  // SheetJS CE does not serialize validation or header styles. Extend only the generated XLSX.
+  const zip=reader.CFB.read(new Uint8Array(reader.write(book,{type:"array",bookType:"xlsx"})),{type:"buffer"});
+  function updateXml(path,modify){
+    const part=reader.CFB.find(zip,"/xl/"+path);
+    part.content=new TextEncoder().encode(modify(new TextDecoder().decode(part.content)));
+    part.size=part.content.length;
+  }
+  updateXml("styles.xml",xml=>xml
+    .replace('<fonts count="1">','<fonts count="2">')
+    .replace('</fonts>','<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>')
+    .replace('<fills count="2">','<fills count="3">')
+    .replace('</fills>','<fill><patternFill patternType="solid"><fgColor rgb="FF155378"/></patternFill></fill></fills>')
+    .replace('<cellXfs count="1">','<cellXfs count="3">')
+    .replace('</cellXfs>','<xf fontId="1" fillId="2" borderId="0" numFmtId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf><xf fontId="0" fillId="0" borderId="0" numFmtId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf></cellXfs>'));
+  for(const i of [1,2,3])updateXml("worksheets/sheet"+i+".xml",xml=>{
+    const styled=xml.replace(/<c r="([A-Z]+)(\d+)"/g,(match,col,row)=>match+' s="'+(row==="1"?1:2)+'"');
+    if(i!==1)return styled;
+    return styled.replace('</sheetData>','</sheetData><dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="C2:C1048576"><formula1>CodigosHCA</formula1></dataValidation></dataValidations>');
+  });
+  return new Uint8Array(reader.CFB.write(zip,{fileType:"zip",type:"array"}));
+}
 async function downloadQuestionTemplate(){
   try{
-    const draft=X.d,reader=await loadQuestionWorkbookReader();
-    if(draft!==X.d)return;
-    const skills=[...examCurriculum(draft).items.values()];
-    const workbook=reader.utils.book_new();
-    const rows=[["N.º","Enunciado","Destrezas","Puntaje","Reparto"]];
-    if(skills.length)rows.push([1,"Escribe aquí la primera pregunta",skills[0].code,1,""]);
-    if(skills.length>1)rows.push([2,"Escribe aquí una pregunta con varias destrezas",skills.slice(0,2).map(s=>s.code).join("\n"),1.5,""]);
-    const sheet=reader.utils.aoa_to_sheet(rows);
-    sheet["!cols"]=[{wch:9},{wch:58},{wch:32},{wch:12},{wch:14}];
-    reader.utils.book_append_sheet(workbook,sheet,"Preguntas");
-    if(skills.length)reader.utils.book_append_sheet(workbook,reader.utils.aoa_to_sheet([["Código curricular","Descripción"],...skills.map(s=>[s.code,s.text])]),"Destrezas permitidas");
-    reader.writeFile(workbook,"plantilla-preguntas.xlsx");
+    const draft=X.d,reader=await loadQuestionWorkbookReader(),scope=await plannedQuestions(draft);
+    const bytes=questionTemplate(reader,draft,scope);
+    download("Evaluación "+courseLabel(draft.curso)+" Q"+draft.quimestre+" "+scope.periods.join("-")+".xlsx",bytes,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   }catch(err){toast("warn",err.message);}
 }
-function importQuestions(rows=[],text=""){
+async function importQuestions(rows=[],text=""){
   const draft=X.d;
-  if(!examCurriculum(draft).items.size){X.sub="preg";renderExamAll();return;}
-  modal(`<h3>${ic("upload")}Subir preguntas</h3>
-  <p class="sub">Carga Excel o CSV. También puedes pegar una tabla o JSON. Separa las destrezas con comas, punto y coma o saltos de línea. Corrige u omite las filas con errores antes de añadirlas.</p>
-  <textarea class="inp code" id="imTxt" aria-label="Pegar preguntas">${esc(text)}</textarea>
-  <div class="mfoot"><button class="btn sm" id="imFile">Elegir archivo</button><button class="btn sm" id="imTpl">Descargar plantilla Excel</button><button class="btn sm" id="imParse">Analizar texto</button><span id="imSummary" role="status"></span></div>
-  <div class="twrap" style="max-height:45vh"><table><thead><tr><th>Fila / N.º</th><th>Enunciado</th><th>Destrezas</th><th>Puntaje</th><th>Revisión</th></tr></thead><tbody id="imRows"></tbody></table></div>
-  <div class="mfoot"><button class="btn bprim" id="imOk" disabled>Añadir preguntas</button><button class="btn" id="imNo">Cancelar</button></div>`,true);
-  const body=$("#imRows");
-  const input=(i,key,value,label,multiline=false)=>multiline
-    ?`<textarea class="inp" data-row="${i}" data-field="${key}" aria-label="${label}">${esc(value)}</textarea>`
-    :`<input class="inp" data-row="${i}" data-field="${key}" value="${esc(value)}" aria-label="${label}">`;
-  const renderRows=()=>{
-    body.innerHTML=rows.map((r,i)=>`<tr><td>${esc(r.source)}${input(i,"number",r.number,"Número de pregunta")}</td><td>${input(i,"texto",r.texto,"Enunciado",true)}</td><td>${input(i,"codes",r.codes,"Códigos de destreza",true)}<div id="imSkills${i}"></div></td><td>${input(i,"max",r.max,"Puntaje")}<label>Reparto ${input(i,"weights",r.weights,"Puntaje por destreza")}</label></td><td><p id="imError${i}"></p><button type="button" class="btn sm" data-omit-row="${i}">Omitir fila</button></td></tr>`).join("");
-    refresh();
+  try{await plannedQuestions(draft);}catch(err){toast("warn",err.message);return;}
+  modal(`<h3>${ic("upload")}Importar evaluación</h3>
+    <p class="sub">${esc(subjById(draft.materia).name)} · ${esc(courseLabel(draft.curso))} · ${esc(draft.anio)} · Q${draft.quimestre} · ${examCurriculum(draft).periods.map(p=>"P"+p).join(", ")}</p>
+    <label class="lbl">Nombre de la evaluación<input class="inp" id="imName" maxlength="80" value="${esc(draft.nombre)}"></label>
+    <div class="mfoot"><button class="btn" id="imTpl">Descargar plantilla Excel</button><button class="btn bprim" id="imFile">Seleccionar archivo Excel</button></div>
+    <details><summary>Otras formas de importar</summary><textarea class="inp" id="imTxt" placeholder="Pega una tabla de preguntas">${esc(text)}</textarea><button class="btn sm" id="imParse">Revisar texto</button></details>
+    <label class="lbl">Puntaje de la evaluación <input class="inp" id="imTarget" inputmode="decimal" style="width:95px" value="${esc(draft.targetPoints??10)}"></label>
+    <div id="imSummary" role="status"></div>
+    <div class="imGrid" id="imHead"><b>N.º</b><b>Pregunta</b><b>Destrezas</b><b>Puntos</b><b>Estado</b></div>
+    <div id="imRows"></div>
+    <div class="mfoot"><button class="btn bprim" id="imOk" disabled>Importar evaluación</button><button class="btn" id="imNo">Cancelar</button></div>`,true);
+  const body=$("#imRows"),confirm=$("#imOk");
+  const field=(i,key,label,tag="input")=>{
+    const value=esc(rows[i][key]),attrs=`class="inp" data-row="${i}" data-field="${key}" aria-label="${label}"`;
+    return tag==="input"?`<input ${attrs} value="${value}">`:`<textarea ${attrs}>${value}</textarea>`;
   };
-  const refresh=()=>{
-    const valid=validateQuestionImport(rows,examCurriculum(draft).items,draft.preguntas);
+  function renderRows(){
+    $("#imHead").hidden=!rows.length;
+    body.innerHTML=rows.map((r,i)=>`<div class="imGrid">
+      ${field(i,"number","Número")}${field(i,"texto","Pregunta","textarea")}
+      <div>${field(i,"codes","Destrezas","textarea")}<details><summary>Buscar destrezas</summary>
+      <input class="inp" data-search="${i}" placeholder="Código o descripción"><div id="imResults${i}"></div></details>
+      <div id="imSkills${i}"></div></div>${field(i,"max","Puntaje")}
+      <div><p id="imError${i}"></p><button class="btn sm" data-omit="${i}">Omitir</button></div></div>`).join("");
+    refresh();
+  }
+  function refresh(){
+    const scope=examCurriculum(draft),valid=validateQuestionImport(rows,scope.items,draft.preguntas);
     valid.forEach((q,i)=>{
       $("#imSkills"+i).innerHTML=q.links.filter(Boolean).map(s=>`<p><b>${esc(s.code)}</b> · ${esc(s.text)}</p>`).join("");
-      $("#imError"+i).textContent=q.errors.join(" ")||"Válida";
+      $("#imError"+i).textContent=q.errors.join(" ")||"✓ Válida";
     });
-    const ready=valid.filter(q=>q.ok),points=roundPoints(ready.reduce((sum,q)=>sum+q.max,0));
-    const projected=roundPoints(draft.preguntas.reduce((sum,q)=>sum+Number(q.max),0)+points);
-    $("#imSummary").textContent=`${ready.length} válidas · ${rows.length-ready.length} con error · ${points} pts para añadir · Total: ${projected} pts`;
-    $("#imOk").disabled=!ready.length||ready.length!==rows.length;
-    $("#imOk").textContent=`Añadir ${ready.length} pregunta(s)`;
-    return ready;
-  };
+    const good=valid.filter(q=>q.ok),count=new Set(good.flatMap(q=>q.codes)).size;
+    const total=roundPoints([...draft.preguntas,...good].reduce((sum,q)=>sum+Number(q.max),0));
+    const target=num($("#imTarget").value),difference=roundPoints(target-total);
+    const balance=!(target>0)?"Escribe el puntaje esperado":difference>0?"Faltan "+difference+" puntos":difference<0?"Excede por "+(-difference)+" puntos":"Puntaje completo";
+    confirm.disabled=!good.length||good.length!==rows.length||!(target>0)||difference!==0;
+    $("#imSummary").textContent=rows.length?`${good.length} preguntas válidas · ${count} destrezas · ${total} de ${target} puntos · ${balance}${confirm.disabled?"":" · ✓ Evaluación lista para importar"}`:"Selecciona un archivo .xlsx, .xls o .csv con preguntas.";
+    return valid;
+  }
   body.oninput=e=>{
-    const {row,field}=e.target.dataset;
-    if(row!==undefined&&Object.hasOwn(rows[row]||{},field)){rows[row][field]=e.target.value;refresh();}
+    const {row,field,search}=e.target.dataset;
+    if(search!==undefined){
+      const term=normalizeQuestionPrompt(e.target.value);
+      $("#imResults"+search).innerHTML=[...examCurriculum(draft).items.values()].filter(d=>normalizeQuestionPrompt(d.code+" "+d.text).includes(term))
+        .map(d=>`<button class="imChoice" data-add="${search}" data-code="${esc(d.code)}">${esc(d.code)} · ${esc(d.text)}</button>`).join("");
+    }else if(row!==undefined){rows[row][field]=e.target.value;refresh();}
   };
   body.onclick=e=>{
-    const button=e.target.closest("[data-omit-row]");
-    if(button){rows.splice(Number(button.dataset.omitRow),1);renderRows();}
+    const {omit,add,code}=e.target.dataset;
+    if(omit!==undefined){rows.splice(Number(omit),1);renderRows();}
+    if(add!==undefined){
+      const allowed=examCurriculum(draft).items;
+      const codes=rows[add].codes.split(/[,;|\r\n]+/).map(curriculumCode);
+      const invalid=codes.findIndex(c=>!allowed.has(c));
+      if(invalid>=0)codes[invalid]=code;else codes.push(code);
+      rows[add].codes=[...new Set(codes)].join(", ");renderRows();
+    }
   };
+  $("#imTarget").oninput=refresh;
   $("#imNo").onclick=closeModal;
   $("#imParse").onclick=()=>{try{rows=parseQuestionText($("#imTxt").value);renderRows();}catch(err){toast("warn",err.message);}};
   $("#imFile").onclick=()=>$("#qFile").click();
   $("#imTpl").onclick=downloadQuestionTemplate;
-  $("#imOk").onclick=()=>{
-    if(X.d!==draft)return closeModal();
-    const ready=refresh();
-    if(!ready.length||ready.length!==rows.length)return;
-    const count=ready.filter(q=>addQuestion(q.codes,q.max,q.texto,q.weights)).length;
-    closeModal();X.sub="preg";renderExamAll();toast("ok",count+" preguntas añadidas al borrador.");
+  confirm.onclick=async()=>{
+    if(X.d!==draft||savingExam)return;
+    const name=$("#imName").value.trim();
+    if(!name)return toast("warn","Escribe el nombre de la evaluación.");
+    const valid=refresh();
+    if(confirm.disabled)return;
+    const original=draft.preguntas,target=draft.targetPoints,previousName=draft.nombre;
+    draft.nombre=name;
+    const added=valid.sort((a,b)=>a.number-b.number).map(q=>({
+      id:uid(),number:q.number,texto:q.texto,max:q.max,
+      skills:distributePoints(q.links.map(s=>({code:s.code,description:s.text})),q.max)
+    }));
+    draft.preguntas=original.concat(added);
+    draft.targetPoints=num($("#imTarget").value);
+    confirm.disabled=true;confirm.textContent="Guardando…";
+    $("#modalBox").inert=true;
+    try{
+      if(Cloud.mode==="online"&&Cloud.connected&&await saveExam()){
+        if($("#imOk")===confirm)closeModal();
+        return;
+      }
+      toast("warn","No se confirmó el guardado. Reintenta con esta vista previa.");
+    }catch(err){toast("warn",err.message);}
+    finally{
+      $("#modalBox").inert=false;
+      if(X.d===draft){
+        draft.preguntas=original;draft.nombre=previousName;
+        if(target===undefined)delete draft.targetPoints;else draft.targetPoints=target;
+        confirm.textContent="Reintentar importación";refresh();
+      }
+    }
   };
   renderRows();
 }
@@ -2158,7 +2276,13 @@ $("#qFile").onchange=async e=>{
   if(!file)return;
   try{
     const rows=/\.xlsx?$/i.test(file.name)?readQuestionWorkbook(await loadQuestionWorkbookReader(),await file.arrayBuffer()):parseQuestionText(await file.text());
-    if(X.d===draft)importQuestions(rows);
+    if(X.d===draft){
+      if(!rows.length)return toast("info","Completa las preguntas en la hoja Evaluación. Los ejemplos se omiten.");
+      const name=$("#imName")?.value,target=$("#imTarget")?.value;
+      await importQuestions(rows);
+      if(name&&$("#imName"))$("#imName").value=name;
+      if(target&&$("#imTarget")){$("#imTarget").value=target;$("#imTarget").oninput();}
+    }
   }catch(err){if(X.d===draft)toast("warn",err.message);}
 };
 
