@@ -115,6 +115,18 @@
         },
         "rosterVersion": {
           ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/)"
+        },
+        "gradeHistory": {
+          "$exam": {
+            "$student": {
+              "$question": {
+                "$event": {
+                  ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && !data.exists() && newData.exists() && root.child('ccnn').child($sala).child('exams').child($exam).child('assignmentId').isString() && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('exams').child($exam).child('assignmentId').val()).child('email').val() === auth.token.email && (!root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('exams').child($exam).child('assignmentId').val()).child('ownerUid').exists() || root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('exams').child($exam).child('assignmentId').val()).child('ownerUid').val() === auth.uid)",
+                  ".validate": "!data.exists() && newData.hasChildren(['version','uid','email','ts']) && newData.child('uid').val() === auth.uid && newData.child('email').val() === auth.token.email && newData.child('ts').val() === now && newData.child('version').isNumber() && ((root.child('ccnn').child($sala).child('exams').child($exam).child('gradeVersions').child($student).child($question).exists() && newData.child('version').val() === root.child('ccnn').child($sala).child('exams').child($exam).child('gradeVersions').child($student).child($question).val() + 1) || (!root.child('ccnn').child($sala).child('exams').child($exam).child('gradeVersions').child($student).child($question).exists() && newData.child('version').val() === 1)) && newData.parent().parent().parent().parent().parent().child('exams').child($exam).child('gradeVersions').child($student).child($question).val() === newData.child('version').val() && (root.child('ccnn').child($sala).child('exams').child($exam).child('notas').child($student).child($question).hasChildren() || newData.child('previous').val() === root.child('ccnn').child($sala).child('exams').child($exam).child('notas').child($student).child($question).val()) && (newData.parent().parent().parent().parent().parent().child('exams').child($exam).child('notas').child($student).child($question).hasChildren() || newData.child('current').val() === newData.parent().parent().parent().parent().parent().child('exams').child($exam).child('notas').child($student).child($question).val())"
+                }
+              }
+            }
+          }
         }
       }
     },
