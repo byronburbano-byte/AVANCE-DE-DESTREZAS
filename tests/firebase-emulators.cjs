@@ -65,6 +65,50 @@ async function test(){
   assert.equal(reopened.classList.students.extra.active,false);
   assert.deepEqual(before.preguntas,reopened.preguntas);
   assert.equal((await read(second,'math')).math.notas.s1.q0,0);
+  // Compare-and-set and history use the same atomic multi-location update as the UI.
+  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+  const code=src.slice(src.indexOf('function gradeChanges('),src.indexOf('async function savePendingGrades('));
+  const patch=async(user,exam,changes,expected=200)=>{
+    const paths=Function('Cloud',code+';return gradeChanges')({uid:user.uid,me:{email:user.email}})(exam,changes);
+    const response=await fetch(base+'ccnn/integration.json?ns=demo-hca&auth='+user.token,{
+      method:'PATCH',body:JSON.stringify(paths)
+    });
+    assert.equal(response.status,expected,(await response.text()).slice(0,120));
+  };
+  const batch=Array.from({length:600},(_,i)=>({
+    sid:'student'+Math.floor(i/20),qid:'question'+i%20,before:{value:null,version:0},value:i%2?.75:0
+  }));
+  const large={...exams.social,id:'large',preguntas:Array.from({length:20},(_,i)=>({id:'question'+i,max:1,code:'CS.3.1.1'})),
+    classList:{enabled:true,students:Object.fromEntries(Array.from({length:30},(_,i)=>['student'+i,{id:'student'+i,nombre:'Test '+i,curso:course,active:true}]))}};
+  await request('owner',room+'exams/large',large);
+  await patch(first,large,batch);
+  const refreshed=await login('social-test');
+  const result=(await read(refreshed,'social')).large;
+  for(const change of batch)assert.equal(result.notas[change.sid][change.qid],change.value);
+  const cell={sid:'student0',qid:'question1',before:{value:.75,version:1}};
+  const conflict=async(user,value)=>{
+    const paths=Function('Cloud',code+';return gradeChanges')({uid:user.uid,me:{email:user.email}})(large,[{...cell,value}]);
+    return (await fetch(base+'ccnn/integration.json?ns=demo-hca&auth='+user.token,{method:'PATCH',body:JSON.stringify(paths)})).status;
+  };
+  assert.deepEqual((await Promise.all([conflict(first,.2),conflict(refreshed,.5)])).sort(),[200,401]);
+  const winner=(await read(first,'social')).large.notas.student0.question1;
+  await patch(first,large,[{...cell,before:{value:winner,version:2},value:null}]);
+  const log=room+'gradeHistory/large/student0/question1/v3';
+  const admin=await login('principal');
+  const audit=await request(admin,log);
+  assert.equal(audit.previous,winner);
+  assert.equal(audit.uid,first.uid);
+  assert(Number.isFinite(audit.ts));
+  await request(first,log,undefined,401);
+  await request(first,log,null,401);
+  await request(first,log,{...audit,previous:1},401);
+  await patch(admin,large,[{...cell,before:{value:null,version:3},value:audit.previous}]);
+  await request(first,room+'exams/large/nombre','Edited');
+  await request(first,room+'exams/large/classList/students/extra',extra);
+  const after=(await read(first,'social')).large;
+  assert.equal(after.notas.student0.question1,winner);
+  assert.equal(Object.values(after.notas).flatMap(Object.values).length,600);
+  console.log('PASS 600 cells, concurrent stale writer denied, deletion, read-only history, restoration, rename and student addition');
   console.log('PASS Auth + RTDB emulators: verified Google users, roster, exam selection, concurrent grades, new session, removal, access isolation and group scopes');
 }
 test().catch(error=>{console.error(error);process.exitCode=1;});

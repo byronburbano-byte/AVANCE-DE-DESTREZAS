@@ -125,7 +125,7 @@ test('grades remain isolated across concurrent saves, reload and denied writes',
     const e = { id, docente: uid, anio: year, curso: '3ro BGU', preguntas: [q], notas: structuredClone(db[id] || {}) };
     const Cloud = { uid, mode:'online', ws: 'room', cfg: { projectId: 'test' }, connected: true, me: { role: 'docente' } };
     const ctx = vm.createContext({
-      Cloud, sessionEpoch: 1, S: { exams: [e] }, X: { id, d: structuredClone(e) }, q, cloneE: structuredClone,
+      window:{addEventListener(){}},crypto:{randomUUID:()=>uid},setTimeout(){},clearTimeout(){},Cloud, sessionEpoch: 1, S: { exams: [e] }, X: { id, d: structuredClone(e) }, q, cloneE: structuredClone,
       $: () => ({}), canGrade: () => true, assignmentFor: () => ({ id }), examStudents: () => [{ id: 's0' }, { id: 's1' }],
       localStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
       syncKeys: () => ({}), examKeys: () => [], toast: type => events.push(type),
@@ -133,6 +133,7 @@ test('grades remain isolated across concurrent saves, reload and denied writes',
         await new Promise(resolve => setImmediate(resolve));
         if (ctx.reject) return false;
         for (const [path, value] of Object.entries(paths)) {
+          if(!path.includes('/notas/'))continue;
           const [, exam, , sid, qid] = path.split('/');
           const grades = ((db[exam] ??= {})[sid] ??= {});
           if (value === null) delete grades[qid];
@@ -142,7 +143,7 @@ test('grades remain isolated across concurrent saves, reload and denied writes',
       }
     });
     const run = script => vm.runInContext(script, ctx);
-    run(section('const num=', '\n') + '\n' + section('const pointScale=', 'const questionColumns') + section('let savingGrades=', 'function replaceExamGrades'));
+    run(section('const num=', '\n') + '\n' + section('const pointScale=', 'const questionColumns') + section('let savingGrades=', 'function mergeBackupGrades'));
     const stage = (sid, value) => run('stageGrades([{sid:' + JSON.stringify(sid) + ',column:{q},value:' + JSON.stringify(value) + '}])');
     return { ctx, run, stage };
   }

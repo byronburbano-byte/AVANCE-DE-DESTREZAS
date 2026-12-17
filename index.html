@@ -405,7 +405,7 @@ body.institutional-locked #institutionalGate{display:flex}
     <div class="twrap" style="max-height:430px"><div id="qList"></div></div><div class="empty" id="qEmpty" hidden></div><div class="qcover" id="qCover"></div>
    </div>
    <div id="pnCal" hidden>
-    <div class="scoretools"><div class="search"><span id="gsIc"></span><input class="inp" id="gSearch" placeholder="Buscar estudiante…"></div><select class="sel" id="gSort"><option value="nombre">Nombre</option><option value="nota">Nota ↓</option><option value="notaAsc">Nota ↑</option></select><button class="btn bprim sm" id="gSaveDraft">Guardar calificaciones</button><button class="btn sm" id="gRecover" hidden>Recuperar desde respaldo</button><input type="file" id="gRecoveryFile" accept=".json" hidden><span class="badge warn" role="status" id="gPending" hidden></span><button class="btn sm" id="gZero"></button><button class="btn sm" id="gClearN"></button><button class="btn sm" id="gExport"></button><button class="btn sm" id="gRoster"></button></div>
+    <div class="scoretools"><div class="search"><span id="gsIc"></span><input class="inp" id="gSearch" placeholder="Buscar estudiante…"></div><select class="sel" id="gSort"><option value="nombre">Nombre</option><option value="nota">Nota ↓</option><option value="notaAsc">Nota ↑</option></select><button class="btn bprim sm" id="gSaveDraft">Guardar calificaciones</button><button class="btn sm" id="gRecover" hidden>Recuperar desde respaldo</button><input type="file" id="gRecoveryFile" accept=".json" hidden><span class="badge warn" role="status" id="gPending" style="white-space:normal"></span><button class="btn sm" id="gHistory" hidden>Historial</button><button class="btn sm" id="gZero"></button><button class="btn sm" id="gClearN"></button><button class="btn sm" id="gExport"></button><button class="btn sm" id="gRoster"></button></div>
     <div class="calstats" id="gStats"></div><label class="lbl" id="gAcademicWrap" hidden>Curso académico <select class="sel" id="gAcademic"></select></label><div class="gwrap"><table class="gtable" id="gTable"></table></div><div class="empty" id="gEmpty" hidden></div>
     <div class="tfoot"><span>Enter/↓ siguiente estudiante · Tab → siguiente pregunta · Ctrl+V pega desde Excel · vacío = sin calificar.</span></div>
    </div>
@@ -781,7 +781,7 @@ const tag=record=>{
 };
 const updates=Object.fromEntries(Object.entries(paths).map(([path,value])=>{
   const [collection,id,...rest]=path.split("/");
-  if(teacher&&!SCOPED.includes(collection))throw new Error("Acci\u00f3n reservada a autoridades.");
+  if(teacher&&collection!=="gradeHistory"&&!SCOPED.includes(collection))throw new Error("Acci\u00f3n reservada a autoridades.");
   if(!SCOPED.includes(collection)||rest.length||!value)return [path,value];
   return [path,id?tag(value):Object.fromEntries(Object.entries(value).map(([key,record])=>[key,tag(record)]))];
 }));
@@ -801,7 +801,7 @@ await F.update(F.ref(db,room),updates);if(log&&!teacher&&epoch===sessionEpoch)aw
 return epoch===sessionEpoch;}
 catch(e){toast("dan","No se pudo guardar en la nube: "+(e.code||e.message));return false;}}
 const base=()=>"ccnn/"+enc(Cloud.ws);
-function hydrate(v){S.loadedPlans=v.loadedPlans;S.courseRosters=v.courseRosters||{};S.rosterStates=v.rosterStates||{};S.rosterReady=v.rosterVersion===1;S.rosterVersionError=typeof v.rosterVersion==="string"?v.rosterVersion:"";S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));if(X.id&&X.d){const saved=S.exams.find(e=>e.id===X.id);if(saved){X.d.notas=cloneE(saved.notas);if(saved.classList)X.d.classList=cloneE(saved.classList);else delete X.d.classList;}}S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
+function hydrate(v){S.loadedPlans=v.loadedPlans;S.courseRosters=v.courseRosters||{};S.rosterStates=v.rosterStates||{};S.rosterReady=v.rosterVersion===1;S.rosterVersionError=typeof v.rosterVersion==="string"?v.rosterVersion:"";S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));if(X.id&&X.d){const saved=S.exams.find(e=>e.id===X.id);if(saved){X.d.gradeVersions=cloneE(saved.gradeVersions||{});X.d.notas=cloneE(saved.notas);if(saved.classList)X.d.classList=cloneE(saved.classList);else delete X.d.classList;}}S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
 buildCatalog();fillAsgSelects();
 if(Cloud.me.role==="docente"&&S.asg.length){
   const course=$("#cCurso"),year=$("#cAnio"),available=S.asg.filter(a=>a.anio===year.value);
@@ -890,7 +890,7 @@ function startPresence(D,db,epoch){
     Cloud.connected=s.val()===true;
     state.connection++;state.ready=false;state.pending=false;
     renderCloud();
-    if(Cloud.connected)refresh();
+    if(Cloud.connected){refresh();if(hasGradeChanges())scheduleGrades(300);}renderPendingGrades();
     if(S.tab==="eval"&&X.sub==="cal"&&!document.activeElement?.dataset?.g)renderG();
     if(S.tab==="cal")renderCal();
   })));
@@ -1130,6 +1130,9 @@ function subscribeTeacher(D,epoch){
 }
 
 async function endSession(){
+  releaseGradeLocks();clearTimeout(gradeTimer);
+  if(!storageFailed){pendingMemory.clear();gradeBases.clear();draftOwners.clear();}
+  gradeStatus.clear();visibleGradeBases.clear();
   sessionEpoch++;
   const {signOut,dispose,presenceState,F,connected}=Cloud;
   Cloud.unsub.splice(0).forEach(stop=>stop());
@@ -1146,7 +1149,7 @@ async function endSession(){
   if(presenceState&&connected)await Promise.race([F.remove(presenceState.ref).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,700))]);
   try{if(signOut)await signOut();}finally{if(dispose)await dispose();}
 }
-async function disconnect(){
+async function disconnect(){if(leaveGrades(disconnect))return;
   try{await endSession();toast("info","Sesión cerrada.");}
   catch(e){toast("dan","La sesión se bloqueó. Vuelve a iniciar sesión con Google.");}
 }
@@ -1454,6 +1457,7 @@ function renderMyAssignments(){
 }
 $("#myYear").onchange=renderMyAssignments;
 $("#myPlanList").onclick=e=>{
+  if(leaveGrades(()=>e.target.click()))return;
   const id=e.target.closest("[data-my-plan]")?.dataset.myPlan;
   const a=ownAssignments().find(a=>a.id===id);
   if(!a)return;
@@ -1556,8 +1560,8 @@ const cloneE=e=>JSON.parse(JSON.stringify(e));
 const blankE=()=>({id:null,asgId:"",nombre:"",tipo:"Examen Quimestral",quimestre:1,parcial:3,curso:"",materia:"",docente:"",fecha:today(),anio:YEAR(),metodo:"prom",umbral:70,preguntas:[],notas:{},ts:Date.now()});
 function setParcialX(p){X.d.quimestre=p>3?2:1;X.d.parcial=p;fillParcial();}
 function fillParcial(){const q=X.d.quimestre,ps=q===1?[1,2,3]:[4,5,6];if(!ps.includes(X.d.parcial))X.d.parcial=q*3;$("#xParcial").innerHTML=ps.map(p=>`<option value="${p}" ${p===X.d.parcial?"selected":""}>Parcial ${p}${p===q*3?" (cierre)":""}</option>`).join("");$$("#xQuim button").forEach(b=>b.classList.toggle("on",+b.dataset.q===q));}
-function loadExam(id,sub){const e=S.exams.find(x=>x.id===id);if(!e)return;X.id=e.id;X.d=cloneE(e);X.d.asgId=assignmentFor(e)?.id||"";X.dirty=false;SEL.q.clear();X.sub=sub||"preg";setTab("eval");fillExam();renderExamAll();$("#exEditor").scrollIntoView({behavior:"smooth",block:"start"});}
-function newExam(){const a=activeAssignment()||asgById(X.d?.asgId),c=a?{asgId:a.id,curso:a.curso,materia:a.materia,docente:a.docente,anio:a.anio,quimestre:X.d?.quimestre||1}:null;X.id=null;X.d=blankE();if(c)Object.assign(X.d,c,{parcial:c.quimestre*3});X.dirty=false;SEL.q.clear();X.sub="datos";fillExam();renderExamAll();}
+function loadExam(id,sub){if(X.id!==id&&leaveGrades(()=>loadExam(id,sub)))return;announceGrades("leave");const e=S.exams.find(x=>x.id===id);if(!e)return;X.id=e.id;X.d=cloneE(e);openGradeDraft(id);X.d.asgId=assignmentFor(e)?.id||"";X.dirty=false;SEL.q.clear();X.sub=sub||"preg";setTab("eval");fillExam();renderExamAll();$("#exEditor").scrollIntoView({behavior:"smooth",block:"start"});}
+function newExam(){if(leaveGrades(newExam))return;announceGrades("leave");const a=activeAssignment()||asgById(X.d?.asgId),c=a?{asgId:a.id,curso:a.curso,materia:a.materia,docente:a.docente,anio:a.anio,quimestre:X.d?.quimestre||1}:null;X.id=null;X.d=blankE();if(c)Object.assign(X.d,c,{parcial:c.quimestre*3});X.dirty=false;SEL.q.clear();X.sub="datos";fillExam();renderExamAll();}
 function fillExam(){const d=X.d;$("#xAsg").innerHTML='<option value="">Seleccione asignación...</option>'+asgOptions(d.asgId);$("#xAsg").disabled=!!X.id;$("#xNombre").value=d.nombre;$("#xTipo").value=d.tipo;$("#xFecha").value=d.fecha;fillParcial();$$("#xMetodo button").forEach(b=>b.classList.toggle("on",b.dataset.m===d.metodo));$("#xUmbral").value=d.umbral;$("#xUmbralOut").textContent=d.umbral+"%";$("#xUmbral").style.setProperty("--p",(d.umbral-50)*2+"%");$("#xUmbralWrap").hidden=d.metodo!=="dom";}
 const markDirty=()=>{X.dirty=true;$("#exDirty").hidden=false;};
 
@@ -1635,6 +1639,9 @@ $("#qList").innerHTML=d.preguntas.map((q,i)=>{const qs=qStats(d,q);return`<div c
 $("#qTotalBadge").textContent=st.maxT+" pts · "+d.preguntas.length+" preguntas";bulkBar($("#qBulk"),SEL.q,[{k:"pts",l:"Asignar puntaje"},{k:"del",i:"trash",l:"Eliminar",cls:"bdan"}]);
 $("#qCover").innerHTML=st.ds.map(x=>`<span class="cv"><span class="code" style="--sc:${s.color}">${x.code}</span><b>${x.qs.length}p · ${x.maxTotal}pts</b>${x.n?`<span class="lvl" style="--lc:${lvl(x.avance).c}">${x.avance}%</span>`:'<span style="color:var(--mut)">sin notas</span>'}</span>`).join("");}
 function renderG(){const d=previewGrades(X.d),st=examStats(d),s=subjById(d.materia),t=$("#gTable"),em=$("#gEmpty"),columns=questionColumns(d),editable=canGrade();
+visibleGradeBases.clear();
+for(const student of st.studs)for(const {q} of columns)
+  visibleGradeBases.set(student.id+"|"+q.id,gradeSnapshot(X.d,student.id,q.id));
 renderPendingGrades();
 $("#gAcademicWrap").hidden=!d.group;
 const rosterNotice=d.curso&&!d.group?rosterMessage(d.curso,d.anio):"";
@@ -1676,14 +1683,32 @@ if(d.preguntas.some(q=>!validAllocation(q))){X.sub="preg";renderExamAll();toast(
 if(d.preguntas.some(q=>!(+q.max>0)||!q.texto.trim())){X.sub="preg";renderExamAll();toast("warn","Hay preguntas sin enunciado, destreza o puntaje.");return false;}
 
 const previousId=X.id,previous=S.exams.find(e=>e.id===previousId);
+if(previous){
+  if(Object.keys(gradeDraft(previous.id)).some(cell=>!d.preguntas.some(q=>String(q.id)===cell.split("|")[1]))){
+    toast("warn","Hay notas pendientes en una pregunta retirada. Restáurala antes de guardar.");return false;
+  }
+  const graded=previous.preguntas.filter(q=>Object.values(previous.notas||{}).some(g=>g[q.id]!=null));
+  const affected=graded.filter(q=>{
+    const next=d.preguntas.find(p=>p.id===q.id);
+    return !next||next.max!==q.max||JSON.stringify(questionSkills(next))!==JSON.stringify(questionSkills(q));
+  });
+  if(affected.length){
+    if(!confirm("El cambio afecta a "+affected.length+" preguntas calificadas. ¿Descargar respaldo y continuar?"))return false;
+    download("respaldo-evaluacion.json",JSON.stringify({exams:[previous]}),"application/json");
+  }
+}
 if(previousId&&!previous)return toast("warn","La evaluación ya no está disponible."),false;
 const snapshot=S.exams.slice(),oldRows=cloneE(S.rows),epoch=sessionEpoch;
 const e=examWithRoster({...cloneE(d),id:previous?.id||uid(),ts:previous?.ts||Date.now(),upd:Date.now(),by:Cloud.me.name},asgById(d.asgId),previous);
 if(e.group&&!Object.keys(e.roster||{}).length)return toast("warn","Coordinación debe incorporar estudiantes al grupo antes de guardar la evaluación."),false;
 if(previous)S.exams[S.exams.indexOf(previous)]=e;else S.exams.unshift(e);
 
+if(previous){
+  e.notas=cloneE(previous.notas||{});
+  if(previous.gradeVersions)e.gradeVersions=cloneE(previous.gradeVersions);
+}
 const examPath="exams/"+e.id;
-const paths=previous?Object.fromEntries(Object.entries(e).filter(([key])=>key!=="notas"&&key!=="roster"&&key!=="classList").map(([key,value])=>[examPath+"/"+key,value])):{[examPath]:e};
+const paths=previous?Object.fromEntries(Object.entries(e).filter(([key])=>key!=="notas"&&key!=="gradeVersions"&&key!=="roster"&&key!=="classList").map(([key,value])=>[examPath+"/"+key,value])):{[examPath]:e};
 
 savingExam=true;
 try{
@@ -1693,13 +1718,19 @@ try{
     S.exams=snapshot;S.rows=oldRows;return false;
   }
   if(X.d!==d)return true;
+  const latest=S.exams.find(item=>item.id===e.id);
   X.id=e.id;X.d=cloneE(e);X.dirty=false;savingExam=false;
+  if(latest){
+    X.d.notas=cloneE(latest.notas||{});
+    X.d.gradeVersions=cloneE(latest.gradeVersions||{});
+  }
+  if(!previousId&&globalThis.navigator?.locks)openGradeDraft(e.id);
   fillExam();renderAll();toast("ok","Evaluación guardada y planilla actualizada");
   return true;
 }finally{savingExam=false;}}
 function delExam(id){const i=S.exams.findIndex(e=>e.id===id);if(i<0)return;const e=S.exams[i],keys=examKeys(e),rowsBefore=S.rows.map(r=>({...r}));
 confirmDel("Eliminar evaluación",`<b>${esc(e.nombre)}</b> con ${e.preguntas.length} pregunta(s) y todas sus notas. Los registros de avance que dependían de ella se eliminan o quedan sin cálculo.`,()=>{
-S.exams.splice(i,1);const p={["exams/"+id]:null,...syncKeys(keys)};if(X.id===id){X.id=null;X.d=blankE();X.dirty=false;fillExam();}push(p,{action:"Eliminó evaluación",detail:e.nombre});renderAll();
+if(Object.keys(e.notas||{}).length)download("respaldo-evaluacion.json",JSON.stringify({exams:[e]}),"application/json");S.exams.splice(i,1);const p={["exams/"+id]:null,...syncKeys(keys)};if(X.id===id){X.id=null;X.d=blankE();X.dirty=false;fillExam();}push(p,{action:"Eliminó evaluación",detail:e.nombre});renderAll();
 toast("dan","Evaluación eliminada",{label:"Deshacer",fn:()=>{S.exams.splice(i,0,e);const q={["exams/"+e.id]:e};rowsBefore.forEach(r=>{if(!S.rows.some(x=>x.id===r.id)){S.rows.push(r);q["rows/"+r.id]=r;}});push(q);renderAll();}});});}
 function pickDest(cb,multi,excluded=[],showPoints=multi){const scope=examCurriculum(X.d),sid=scope.assignment?.materia;const items=[...scope.items.values()].filter(g=>!excluded.includes(g.code));if(!items.length){X.sub="preg";renderExamAll();if(scope.items.size)toast("info","Ya están vinculadas todas las destrezas disponibles.");return;}let sel=new Set(),q="";
 const draw=()=>{const l=q?items.filter(d=>(d.code+" "+d.text).toLowerCase().includes(q)):items;$("#pkList").innerHTML=l.map(d=>`<div class="pickitem ${sel.has(d.code)?"on":""}" data-pk="${esc(d.code)}">${multi?`<input type="checkbox" ${sel.has(d.code)?"checked":""}>`:""}<span class="code" style="--sc:${subjById(sid).color}">${esc(d.code)}</span><p>${esc(d.text)}</p></div>`).join("")||'<div class="cbcount" style="padding:12px">Sin coincidencias.</div>';if($("#pkCount"))$("#pkCount").textContent=sel.size+" seleccionada(s)";};
@@ -1983,33 +2014,130 @@ async function importQuestions(rows=[],text=""){
   };
   renderRows();
 }
-let savingGrades=false,savingExam=false,gradeQueue=Promise.resolve();
+let savingGrades=false,savingExam=false;
 const canGrade=()=>!!X.id&&!X.dirty&&!savingExam;
-function queueGradeWrite(work){
-  const draft=X.d;
-  const result=gradeQueue.then(()=>X.d===draft&&canGrade()?work():false);
-  gradeQueue=result.catch(()=>{});
-  return result;
+const visibleGradeBases=new Map();
+const pendingMemory=new Map(),gradeBases=new Map(),gradeStatus=new Map(),draftOwners=new Map();
+function gradeTabId(){
+  const unique=globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2);
+  if(globalThis.navigator?.locks)return unique;
+  try{
+    const tab=sessionStorage.getItem("hca-grade-tab")||unique;
+    sessionStorage.setItem("hca-grade-tab",tab);
+    return tab;
+  }catch(err){return unique;}
 }
-
-const pendingMemory=new Map();
+const gradeTab=gradeTabId();
+const gradeChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("hca-grades"):null;
+let gradeTimer,lastGradeInput=0,remoteTab=false,storageFailed=false;
+function gradeScope(id){
+  return JSON.stringify([Cloud.cfg?.projectId,Cloud.ws,Cloud.uid,id]);
+}
 function gradeDraftKey(id){
-  return "hca-grades-v1:"+JSON.stringify([Cloud.cfg?.projectId,Cloud.ws,Cloud.uid,id]);
+  const scope=gradeScope(id);
+  return draftOwners.get(scope)||"hca-grades-v2:"+scope+":"+gradeTab;
 }
 function gradeDraft(id){
   if(!id||!Cloud.uid)return {};
   const key=gradeDraftKey(id);
   if(!pendingMemory.has(key)){
-    try{pendingMemory.set(key,JSON.parse(localStorage.getItem(key)||"{}")||{});}
-    catch(err){pendingMemory.set(key,{});}
+    try{
+      const stored=JSON.parse(localStorage.getItem(key)||"{}");
+      pendingMemory.set(key,stored.cells||stored);
+      gradeBases.set(key,stored.bases||{});
+    }catch(err){pendingMemory.set(key,{});gradeBases.set(key,{});storageFailed=true;}
   }
   return pendingMemory.get(key);
 }
 function persistGradeDraft(key,draft){
   try{
-    if(Object.keys(draft).length)localStorage.setItem(key,JSON.stringify(draft));else localStorage.removeItem(key);
+    if(Object.keys(draft).length)localStorage.setItem(key,JSON.stringify({cells:draft,bases:gradeBases.get(key)}));
+    else localStorage.removeItem(key);
+    storageFailed=false;
     return true;
-  }catch(err){return false;}
+  }catch(err){storageFailed=true;return false;}
+}
+function announceGrades(kind){
+  if(X.id&&Cloud.uid)gradeChannel?.postMessage({scope:gradeScope(X.id),tab:gradeTab,kind});
+}
+if(gradeChannel)gradeChannel.onmessage=({data})=>{
+  if(!X.id||data.tab===gradeTab||data.scope!==gradeScope(X.id))return;
+  remoteTab=data.kind!=="leave";
+  if(data.kind==="open")announceGrades("present");
+  renderPendingGrades();
+};
+const heldDrafts=new Map();
+function claimDraft(key,claimed){
+  if(heldDrafts.has(key))return claimed();
+  if(!globalThis.navigator?.locks)return;
+  navigator.locks.request(key,{ifAvailable:true},lock=>{
+    if(!lock)return;
+    return new Promise(release=>{
+      heldDrafts.set(key,release);
+      claimed();
+    });
+  });
+}
+function openGradeDraft(id){
+  clearTimeout(gradeTimer);
+  remoteTab=false;announceGrades("open");
+  const scope=gradeScope(id),own=gradeDraftKey(id),epoch=sessionEpoch;
+  claimDraft(own,()=>{});
+  if(Object.keys(gradeDraft(id)).length)return;
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(key===own||!(key.startsWith("hca-grades-v2:"+scope+":")||key==="hca-grades-v1:"+scope))continue;
+      claimDraft(key,()=>{
+        if(epoch!==sessionEpoch||id!==X.id||Object.keys(gradeDraft(id)).length||!localStorage.getItem(key))return;
+        draftOwners.set(scope,key);
+        const draft=gradeDraft(id);
+        if(Object.keys(draft).length){
+          toast("info","Borrador recuperado. Revisa las notas pendientes antes de guardar.");
+          if(X.sub==="cal"&&!document.activeElement?.dataset?.g)renderG();
+        }
+      });
+    }
+  }catch(err){storageFailed=true;}
+}
+function hasGradeChanges(){
+  return !!X.id&&!!Object.keys(gradeDraft(X.id)).length;
+}
+function leaveGrades(next){
+  if(!hasGradeChanges())return false;
+  const id=X.id,epoch=sessionEpoch;
+  if(confirm("Hay calificaciones pendientes. ¿Guardar antes de continuar?")){
+    savePendingGrades().then(ok=>{if(ok&&epoch===sessionEpoch&&X.id===id&&!hasGradeChanges())next();});
+    return true;
+  }
+  return !confirm("¿Continuar con las notas pendientes en este dispositivo?");
+}
+window.addEventListener("beforeunload",event=>{
+  if([...pendingMemory.values()].some(d=>Object.keys(d).length)){
+    event.preventDefault();event.returnValue="";
+  }
+});
+function releaseGradeLocks(){
+  announceGrades("leave");
+  for(const release of heldDrafts.values())release();
+  heldDrafts.clear();
+}
+window.addEventListener("pagehide",releaseGradeLocks);
+window.addEventListener("pageshow",event=>{
+  if(event.persisted&&X.id&&Cloud.uid)openGradeDraft(X.id);
+});
+function scheduleGrades(delay=2000){
+  clearTimeout(gradeTimer);
+  const epoch=sessionEpoch,id=X.id;
+  gradeTimer=setTimeout(()=>{
+    if(epoch===sessionEpoch&&X.id===id&&Cloud.connected&&hasGradeChanges())savePendingGrades(true);
+  },delay);
+}
+function gradeSnapshot(exam,sid,qid){
+  return {value:exam.notas?.[sid]?.[qid]??null,version:exam.gradeVersions?.[sid]?.[qid]||0};
+}
+function sameGrade(left,right){
+  return left?.version===right.version&&JSON.stringify(left.value)===JSON.stringify(right.value);
 }
 function readGrade(raw,max){
   const text=String(raw??"").trim();
@@ -2032,76 +2160,133 @@ function previewGrades(exam,onlyStudent){
   }
   return {...exam,notas};
 }
-const gradeStatus=new Map();
 function renderPendingGrades(){
   const count=Object.keys(gradeDraft(X.id)).length;
-  $("#gSaveDraft").textContent=savingGrades?"Guardando…":"Guardar calificaciones";
   const state=gradeStatus.get(gradeDraftKey(X.id));
-  const failed=count&&(state==="failed"||!Cloud.connected);
-  $("#gPending").hidden=!count&&!state;
-  $("#gPending").textContent=state==="saving"&&Cloud.connected?"🔵 Guardando…":failed?"🔴 Error de sincronización — Reintentar":count?"🟡 Cambios pendientes ("+count+")":state==="saved"?"🟢 Calificaciones guardadas correctamente":"";
-  if(failed)$("#gSaveDraft").textContent="Reintentar";
+  const failed=state==="failed"||state==="conflict";
+  let label="Sin cambios pendientes";
+  if(!Cloud.connected)label="🟠 Sin conexión"+(count&&!storageFailed?". Borrador guardado en este dispositivo.":"");
+  else if(state==="saving")label="🔵 Guardando calificaciones…";
+  else if(state==="conflict")label="🔴 Hay dos versiones. Revisa el conflicto.";
+  else if(state==="failed")label="🔴 Error de sincronización. Reintentar.";
+  else if(count)label="🟡 Cambios pendientes de guardar";
+  else if(state?.time)label="🟢 Guardado en Firebase a las "+state.time;
+  if(storageFailed&&count)label+=" · Borrador solo en memoria";
+  $("#gPending").hidden=false;
+  $("#gPending").textContent=label+" · "+count+" pendientes"+(remoteTab?" · Abierta en otra pestaña":"");
+  $("#gSaveDraft").textContent=failed?"Reintentar":"Guardar calificaciones";
   $("#gSaveDraft").disabled=!count||!canGrade()||savingGrades;
   $("#gRecover").hidden=Cloud.me.role==="docente"||!X.id;
+  $("#gHistory").hidden=Cloud.me.role==="docente"||!X.id;
 }
 function stageGrades(changes){
   if(!canGrade()||!Cloud.uid)return;
-  const key=gradeDraftKey(X.id),draft=gradeDraft(X.id);
-  for(const {sid,column,value} of changes)draft[sid+"|"+column.q.id]=String(value??"");
-  if(!persistGradeDraft(key,draft))toast("warn","Las notas pendientes se conservan en esta pestaña. Guarda antes de cerrarla.");
-  renderPendingGrades();
-}
-async function savePendingGrades(){
-  if(savingGrades)return false;
-  if(!canGrade()||!Cloud.uid||Cloud.mode!=="online"){toast("warn","Guarda primero los cambios de la evaluación y verifica tu sesión.");return false;}
-  if(!Cloud.connected){toast("warn","Sin conexión. Tus calificaciones siguen pendientes.");return false;}
-  const id=X.id,epoch=sessionEpoch,exam=S.exams.find(e=>e.id===id),assignment=exam&&assignmentFor(exam);
-  if(!exam||!assignment){toast("warn","No se pudo verificar la asignación. Tus notas siguen pendientes.");return false;}
-  const key=gradeDraftKey(id),draft=gradeDraft(id),batch=Object.entries(draft);
-  if(!batch.length)return true;
-  const paths={},known=new Set(examStudents(exam).map(s=>s.id));
-  for(const [cell,raw] of batch){
-    const [sid,qid]=cell.split("|"),q=exam.preguntas.find(p=>String(p.id)===qid);
-    if(!known.has(sid)||!q){toast("warn","Una nota pendiente ya no coincide con la matrícula o las preguntas.");return false;}
-    const score=readGrade(raw,q.max);
-    if(score===undefined){
-      toast("warn","P"+(exam.preguntas.indexOf(q)+1)+": ingresa un valor entre 0 y "+q.max+". Las notas siguen pendientes.");
-      const input=$$("#gTable [data-g]").find(el=>el.dataset.g===cell);
-      input?.focus();input?.select();return false;
-    }
-    paths["exams/"+id+"/notas/"+sid+"/"+qid]=score;
+  const key=gradeDraftKey(X.id),draft=gradeDraft(X.id),bases=gradeBases.get(key);
+  for(const {sid,column,value} of changes){
+    const cell=sid+"|"+column.q.id;
+    bases[cell]??=visibleGradeBases.get(cell)||gradeSnapshot(X.d,sid,column.q.id);
+    draft[cell]=String(value??"");
   }
-  gradeStatus.set(key,"saving");savingGrades=true;renderPendingGrades();
-  try{
-    if(await push(paths)!==true||epoch!==sessionEpoch){
-      gradeStatus.set(key,"failed");
-      if(epoch===sessionEpoch)toast("warn","No se confirmó el guardado. Las notas siguen pendientes. Vuelve a intentar.");
+  if(!persistGradeDraft(key,draft))toast("warn","Las notas pendientes se conservan en esta pestaña. Guarda antes de cerrarla.");
+  lastGradeInput=Date.now();
+  if(!savingGrades)gradeStatus.delete(key);
+  renderPendingGrades();scheduleGrades();
+}
+function gradeChanges(exam,changes){
+  const paths={};
+  for(const {sid,qid,before,value} of changes){
+    const cell=sid+"/"+qid,root="exams/"+exam.id+"/";
+    paths[root+"notas/"+cell]=value;
+    paths[root+"gradeVersions/"+cell]=before.version+1;
+    paths["gradeHistory/"+exam.id+"/"+cell+"/v"+(before.version+1)]={
+      uid:Cloud.uid,email:Cloud.me.email,ts:{".sv":"timestamp"},
+      previous:before.value,current:value,version:before.version+1
+    };
+  }
+  return paths;
+}
+async function savePendingGrades(automatic=false){
+  if(savingGrades){scheduleGrades();return false;}
+  if(!canGrade()||!Cloud.uid||Cloud.mode!=="online")return false;
+  if(!Cloud.connected){renderPendingGrades();return false;}
+  clearTimeout(gradeTimer);
+  const id=X.id,epoch=sessionEpoch,exam=S.exams.find(e=>e.id===id),assignment=exam&&assignmentFor(exam);
+  if(!assignment)return false;
+  const key=gradeDraftKey(id),draft=gradeDraft(id),bases=gradeBases.get(key);
+  const changes=[],students=new Map(examStudents(exam).map(s=>[s.id,s]));
+  let conflicts=false;
+  for(const [cell,raw] of Object.entries(draft)){
+    const [sid,qid]=cell.split("|"),q=exam.preguntas.find(p=>String(p.id)===qid);
+    if(!students.has(sid)||!q){toast("warn","Revisa la matrícula y las preguntas. Las notas siguen pendientes.");return false;}
+    const value=readGrade(raw,q.max),before=gradeSnapshot(exam,sid,qid);
+    if(value===undefined){
+      if(automatic===true)continue;
+      toast("warn","Ingresa una nota entre 0 y "+q.max+".");
+      const input=$$("#gTable [data-g]").find(el=>el.dataset.g===cell);
+      input?.focus();input?.select();
       return false;
     }
-    gradeStatus.set(key,"saved");
-    for(const [cell,raw] of batch)if(draft[cell]===raw)delete draft[cell];
-    persistGradeDraft(key,draft);
+    if(!sameGrade(bases[cell],before)){
+      gradeStatus.set(key,"conflict");renderPendingGrades();
+      if(automatic===true){conflicts=true;continue;}
+      const title=students.get(sid).nombre+" · P"+(exam.preguntas.indexOf(q)+1);
+      const message=title+"\nFirebase: "+JSON.stringify(before.value??"vacía")+"\nBorrador: "+(raw||"vacía");
+      if(confirm(message+"\n¿Usar tu borrador?"))bases[cell]=before;
+      else if(confirm(message+"\n¿Conservar la nota de Firebase y descartar este cambio local?")){
+        delete draft[cell];delete bases[cell];persistGradeDraft(key,draft);
+        gradeStatus.delete(key);renderG();continue;
+      }else return false;
+    }
+    if(value===null&&before.value!==null){
+      if(automatic===true){toast("info","Confirma el borrado con Guardar calificaciones.");continue;}
+      if(!confirm("¿Borrar la nota de "+students.get(sid).nombre+" en P"+(exam.preguntas.indexOf(q)+1)+"?"))return false;
+    }
+    changes.push({sid,qid,cell,raw,before,value});
+  }
+  if(!changes.length)return true;
+  gradeStatus.set(key,"saving");savingGrades=true;renderPendingGrades();
+  try{
+    if(await push(gradeChanges(exam,changes))!==true||epoch!==sessionEpoch){
+      gradeStatus.set(key,"failed");
+      return false;
+    }
+    gradeStatus.set(key,conflicts?"conflict":{time:new Date().toLocaleTimeString("es-EC",{hour12:false})});
     const latest=S.exams.find(e=>e.id===id);
-    if(latest){
-      latest.notas||={};
-      for(const [path,value] of Object.entries(paths)){
-        const [, , ,sid,qid]=path.split("/");
-        const student=latest.notas[sid]??={};
+    for(const {sid,qid,cell,raw,value,before} of changes){
+      const version=before.version+1;
+      if(X.id===id)visibleGradeBases.set(cell,{value,version});
+      if(draft[cell]===raw){delete draft[cell];delete bases[cell];}
+      else bases[cell]={value,version};
+      if(latest&&gradeSnapshot(latest,sid,qid).version<version){
+        ((latest.gradeVersions??={})[sid]??={})[qid]=version;
+        const student=(latest.notas??={})[sid]??={};
         if(value===null)delete student[qid];else student[qid]=value;
       }
-      if(X.id===id)X.d.notas=cloneE(latest.notas);
-      const progress=syncKeys(examKeys(latest),assignment);
-      if(Object.keys(progress).length)void push(progress);
     }
-    if(epoch===sessionEpoch)toast("ok",Object.keys(draft).length?"Lote guardado. Hay cambios nuevos pendientes.":"Firebase confirmó el guardado de las calificaciones.");
+    persistGradeDraft(key,draft);
+    if(latest){
+      if(X.id===id){
+        X.d.notas=cloneE(latest.notas||{});
+        X.d.gradeVersions=cloneE(latest.gradeVersions||{});
+      }
+      await syncGradeProgress(latest,assignment);
+    }
     return true;
   }finally{
     savingGrades=false;
     if(epoch===sessionEpoch){
+      if(changes.some(({cell,raw})=>draft[cell]!==undefined&&draft[cell]!==raw))scheduleGrades(Math.max(0,2000-(Date.now()-lastGradeInput)));
       renderPendingGrades();
       if(S.tab==="eval"&&X.sub==="cal"&&!document.activeElement?.dataset?.g)renderG();
     }
   }
+}
+async function syncGradeProgress(exam,assignment){
+  if(!assignment)return;
+  const epoch=sessionEpoch;
+  const paths=syncKeys(examKeys(exam),assignment);
+  if(Object.keys(paths).length&&await push(paths)!==true)
+    toast("warn","Notas guardadas. El avance de destrezas no se sincronizó.",{label:"Reintentar",fn:()=>{const latest=S.exams.find(e=>e.id===exam.id);if(epoch===sessionEpoch&&latest)syncGradeProgress(latest,assignmentFor(latest));}});
 }
 
 function mergeBackupGrades(exam,backup,studentIds){
@@ -2142,32 +2327,126 @@ $("#gRecoveryFile").onchange=async event=>{
     confirmDel("Recuperar calificaciones","Se recuperarán las casillas vacías de esta evaluación.",async()=>{
       if(epoch!==sessionEpoch||X.id!==id||!Cloud.connected)return;
       try{
-        const F=Cloud.F;
-        const result=await F.runTransaction(F.ref(Cloud.db,base()+"/exams/"+id),current=>mergeBackupGrades(current,backup,students),{applyLocally:false});
-        if(epoch!==sessionEpoch)return;
-        if(!result.committed)return toast("info","Las casillas ya estaban completas.");
-        if(X.id===id){X.d.notas=cloneE(result.snapshot.val().notas);renderG();}
-        toast("ok","Firebase confirmó la recuperación de notas.");
+        const restored=mergeBackupGrades(exam,backup,students),changes=[];
+        for(const [sid,grades] of Object.entries(restored?.notas||{}))for(const [qid,value] of Object.entries(grades)){
+          const before=gradeSnapshot(exam,sid,qid);
+          if(before.value===null)changes.push({sid,qid,before,value});
+        }
+        await commitGradeRecovery(exam,changes);
       }catch(err){toast("dan","No se pudieron recuperar las notas.");}
     },"Recuperar");
   }catch(err){toast("warn","El respaldo JSON no es válido.");}
 };
-function replaceExamGrades(notas,action){return queueGradeWrite(()=>writeExamGrades(notas,action));}
-async function writeExamGrades(notas,action){
-  const d=X.d,saved=S.exams.find(e=>e.id===X.id);
-  if(!saved)return false;
-  const oldGrades=d.notas,oldRows=cloneE(S.rows),epoch=sessionEpoch;
-  d.notas=cloneE(notas);saved.notas=cloneE(notas);
-  const paths={["exams/"+X.id+"/notas"]:Object.keys(notas).length?notas:null,...syncKeys(examKeys(saved))};
+function gradeExportRows(exam,working){
+  const draft=working?gradeDraft(exam.id):{},view=working?previewGrades(exam):exam;
+  const date=new Date().toISOString(),columns=questionColumns(exam);
+  const headers=["Docente","Asignatura","Curso","Año lectivo","Quimestre","Parcial","Evaluación","ID evaluación","ID estudiante","Estudiante",
+    ...columns.map(({i,q})=>"P"+(i+1)+" (/"+q.max+")"),"Obtenido","Máximo","Nota /10","Estado","Pendientes","Fecha UTC"];
+  const rows=examStats(view).rows.map(r=>{
+    const pending=[];
+    const values=columns.map(({q,i})=>{
+      const key=r.s.id+"|"+q.id;
+      if(Object.hasOwn(draft,key)){
+        pending.push("P"+(i+1));
+        return draft[key]===""?"Borrado pendiente":readGrade(draft[key],q.max)??draft[key];
+      }
+      return questionScore(exam.notas?.[r.s.id],q)?.ob??"";
+    });
+    return [exam.docente,subjById(exam.materia).name,r.s.curso||exam.curso,exam.anio,exam.quimestre,exam.parcial,exam.nombre,exam.id,r.s.id,r.s.nombre,...values,
+      r.n?r2(r.ob):"",roundPoints(exam.preguntas.reduce((sum,q)=>sum+Number(q.max),0)),r.nota===null?"":r2(r.nota),pending.length?"Pendiente":working?"Sin cambios locales":"Firebase",pending.join(", "),date];
+  });
+  return [headers,...rows];
+}
+async function exportGrades(working,format){
+  const id=X.id,epoch=sessionEpoch,F=Cloud.F;
+  let exam=S.exams.find(e=>e.id===id);
+  if(!exam)return;
+  try{
+    if(!working){
+      if(!Cloud.connected||savingGrades)return toast("warn","Espera la conexión y la confirmación de las notas.");
+      const ref=F.ref(Cloud.db,base()+"/exams");
+      const query=Cloud.me.role==="docente"?F.query(ref,F.orderByChild("assignmentId"),F.equalTo(exam.assignmentId)):ref;
+      const snapshot=await F.get(query);
+      if(!Cloud.connected||savingGrades||epoch!==sessionEpoch||X.id!==id)return;
+      exam=snapshot.child(id).val();
+      if(!exam)throw Error();
+    }
+    const [headers,...rows]=gradeExportRows(exam,working),name=working?"respaldo-trabajo":"notas-firebase";
+    if(format==="csv"){
+      const safe=v=>typeof v==="string"&&/^[\s]*[=+@-]/.test(v)?"'"+v:v;
+      csvFile(name+".csv",headers,rows.map(row=>row.map(safe)));
+    }else{
+      const reader=await loadQuestionWorkbookReader();
+      if(epoch!==sessionEpoch)return;
+      const book=reader.utils.book_new(),sheet=reader.utils.aoa_to_sheet([headers,...rows]);
+      sheet["!cols"]=headers.map((h,i)=>({wch:[0,1,6,9].includes(i)?32:Math.max(h.length+3,16)}));
+      reader.utils.book_append_sheet(book,sheet,"Calificaciones");
+      reader.writeFile(book,name+".xlsx");
+    }
+    closeModal();
+  }catch(err){toast("warn","No se pudo preparar la descarga. Revisa la conexión.");}
+}
+function exportGradeMenu(){
+  modal('<h3>Descargar calificaciones</h3><label>Contenido<select class="sel" id="gradeContent"><option value="work">Respaldo de trabajo con pendientes</option><option value="confirmed">Confirmadas en Firebase</option></select></label><div class="mfoot"><button class="btn bprim" id="gradeExcel">Excel (.xlsx)</button><button class="btn" id="gradeCsv">CSV</button><button class="btn" id="cancelGrades">Cerrar</button></div>');
+  $("#gradeExcel").onclick=()=>exportGrades($("#gradeContent").value==="work","xlsx");
+  $("#gradeCsv").onclick=()=>exportGrades($("#gradeContent").value==="work","csv");
+  $("#cancelGrades").onclick=closeModal;
+}
+async function commitGradeRecovery(exam,changes){
+  if(!changes.length||!Cloud.connected||savingGrades||hasGradeChanges())return toast("warn","Verifica la conexión y guarda primero las notas pendientes.");
+  const epoch=sessionEpoch;
   savingGrades=true;
   try{
-    const result=await push(paths,{action,detail:d.nombre});
-    if(epoch!==sessionEpoch)return false;
-    if(result===false){
-      d.notas=oldGrades;saved.notas=cloneE(oldGrades);S.rows=oldRows;return false;
-    }
-    return true;
-  }finally{savingGrades=false;if(X.d===d&&X.sub==="cal")renderG();}
+    if(!await push(gradeChanges(exam,changes))||epoch!==sessionEpoch)return;
+    const latest=S.exams.find(e=>e.id===exam.id);
+    if(latest)await syncGradeProgress(latest,assignmentFor(latest));
+    if(X.id===exam.id){closeModal();renderG();}
+    toast("ok","Firebase confirmó los cambios.");
+  }finally{savingGrades=false;renderPendingGrades();}
+}
+async function gradeHistory(){
+  if(Cloud.me.role==="docente"||!X.id)return;
+  const id=X.id,epoch=sessionEpoch,F=Cloud.F;
+  try{
+    const history=(await F.get(F.ref(Cloud.db,base()+"/gradeHistory/"+id))).val()||{};
+    if(epoch!==sessionEpoch||X.id!==id)return;
+    const exam=S.exams.find(e=>e.id===id),students=new Map(examStudents(exam).map(s=>[s.id,s.nombre]));
+    const events=[];
+    for(const [sid,questions] of Object.entries(history))for(const [qid,records] of Object.entries(questions))
+      for(const record of vals(records))events.push({...record,sid,qid});
+    events.sort((a,b)=>b.ts-a.ts);
+    const display=value=>esc(JSON.stringify(value??"vacía"));
+    modal(`<h3>Historial de calificaciones</h3><div id="gradeLog" class="picklist">${events.map((event,i)=>{
+      const n=exam.preguntas.findIndex(q=>q.id===event.qid);
+      return `<div class="pickitem"><p>${esc(students.get(event.sid)||event.sid)} · ${n<0?esc(event.qid):"P"+(n+1)} · ${display(event.previous)} → ${display(event.current)}<br>${esc(event.email)} · ${new Date(event.ts).toLocaleString("es-EC")}</p><button class="btn sm" data-restore="${i}" ${n<0?"disabled":""}>Restaurar anterior</button></div>`;
+    }).join("")||"Sin modificaciones registradas."}</div><button class="btn" id="logClose">Cerrar</button>`,true);
+    $("#logClose").onclick=closeModal;
+    $("#gradeLog").onclick=e=>{
+      const event=events[e.target.dataset.restore];
+      if(!event||epoch!==sessionEpoch||X.id!==id)return;
+      const {sid,qid,previous}=event,before=gradeSnapshot(exam,sid,qid);
+      if(confirm("¿Restaurar la nota anterior? "+JSON.stringify(before.value??"vacía")+" → "+JSON.stringify(previous??"vacía")))
+        commitGradeRecovery(exam,[{sid,qid,before,value:previous??null}]);
+    };
+  }catch(err){toast("warn","No se pudo consultar el historial.");}
+}
+function pasteGrades(txt,rows,columns,r0,c0){
+  const changes=[],view=previewGrades(X.d);
+  let replacements=0;
+  const lines=txt.replace(/\r?\n$/,"").split(/\r?\n/);
+  for(const [ri,line] of lines.entries())for(const [ci,text] of line.split("\t").entries()){
+    if(!text.trim())continue;
+    const sid=rows[r0+ri],column=columns[c0+ci];
+    if(!sid||!column)return toast("warn","La tabla pegada supera el área de calificación.");
+    const value=readGrade(text,column.q.max);
+    if(value===undefined)return toast("warn","Puntaje inválido en fila "+(ri+1)+", columna "+(ci+1)+".");
+    const prior=questionScore(view.notas?.[sid],column.q);
+    if(prior?.ob===value)continue;
+    if(prior||X.d.notas?.[sid]?.[column.q.id]!=null)replacements++;
+    changes.push({sid,column,value});
+  }
+  if(!changes.length||replacements&&!confirm("¿Reemplazar "+replacements+" calificaciones existentes?"))return;
+  stageGrades(changes);renderG();
 }
 function openExamStudents(){
   const exam=S.exams.find(e=>e.id===X.id),assignment=exam&&assignmentFor(exam);
@@ -2246,7 +2525,7 @@ function openExamStudents(){
 }
 function initEval(){
 $("#elCurso").innerHTML+=CURSOS.map(c=>`<option>${c}</option>`).join("");$("#elMateria").innerHTML+=SUBJ.map(s=>`<option value="${s.id}">${s.name}</option>`).join("");$("#elTipo").innerHTML+=["Examen Quimestral","Examen Parcial","Prueba","Lección","Laboratorio","Taller","Proyecto"].map(t=>`<option>${t}</option>`).join("");
-$("#exSubTabs").onclick=e=>{const b=e.target.closest("[data-sub]");if(b){X.sub=b.dataset.sub;renderExamAll();}};
+$("#exSubTabs").onclick=e=>{const b=e.target.closest("[data-sub]");if(b){if(X.sub==="cal"&&b.dataset.sub!=="cal"&&leaveGrades(()=>b.click()))return;X.sub=b.dataset.sub;renderExamAll();}};
 $("#xAsg").onchange=e=>{if(X.id)return;const a=asgById(e.target.value);$("#xwAsg").classList.remove("invalid");if(X.d.asgId!==e.target.value)for(const q of X.d.preguntas)updateQuestionSkills(q,[]);
 if(a){Object.assign(X.d,{asgId:a.id,curso:a.curso,materia:a.materia,docente:a.docente,anio:a.anio});}else Object.assign(X.d,{asgId:"",curso:"",materia:"",docente:""});markDirty();renderExamAll();};
 $("#xNombre").oninput=e=>{X.d.nombre=e.target.value;$("#xwNombre").classList.remove("invalid");markDirty();renderExamAll();};
@@ -2265,7 +2544,7 @@ $("#exSave").onclick=async()=>{
   if(Object.keys(gradeDraft(id)).length)return savePendingGrades();
   if(!X.dirty&&X.sub==="cal")toast("info","No hay notas pendientes.");
 };
-$("#gSaveDraft").onclick=savePendingGrades;$("#exNew").onclick=()=>{newExam();toast("info","Nueva evaluación lista.");};$("#exPrint").onclick=()=>{const previous=X.sub;if(previous!=="cal")X.sub="preg";renderExamAll();try{printView("eval");}finally{X.sub=previous;renderExamAll();}};
+$("#gSaveDraft").onclick=()=>savePendingGrades();$("#exNew").onclick=()=>{newExam();toast("info","Nueva evaluación lista.");};$("#exPrint").onclick=()=>{const previous=X.sub;if(previous!=="cal")X.sub="preg";renderExamAll();try{printView("eval");}finally{X.sub=previous;renderExamAll();}};
 $("#qAdd").onclick=()=>{if(!X.d.materia)return toast("warn","Selecciona la asignación en «Datos».");pickDest((codes,points)=>{addQuestion(codes,points);renderExamAll();},true);};
 $("#qFromCat").onclick=()=>{if(!X.d.materia)return toast("warn","Selecciona la asignación.");pickDest((cs,p)=>{cs.forEach(c=>addQuestion(c,p));renderExamAll();},true);};
 $("#qImportBtn").onclick=()=>importQuestions();$("#qTemplate").onclick=downloadQuestionTemplate;
@@ -2330,9 +2609,9 @@ $("#qList").onclick=e=>{
   }
 const dp=e.target.closest("[data-qdup]");if(dp){const i=X.d.preguntas.findIndex(x=>x.id===dp.dataset.qdup),q=X.d.preguntas[i];const scope=examCurriculum(X.d);if(!validAllocation(q)||questionSkills(q).some(g=>!scope.items.has(g.code)))return toast("warn","Corrige las destrezas y los puntajes antes de duplicar la pregunta.");X.d.preguntas.splice(i+1,0,{...cloneE(q),id:uid()});markDirty();renderExamAll();return;}
 const dl=e.target.closest("[data-qdel]");if(dl){const i=X.d.preguntas.findIndex(x=>x.id===dl.dataset.qdel),q=X.d.preguntas[i];
-confirmDel("Eliminar pregunta "+(i+1),esc(q.texto.slice(0,120))+" · "+questionCodes(q).join(", ")+" · "+q.max+" pts. Se borran también las notas de esa pregunta.",()=>{const previous=Object.entries(X.d.notas).filter(([,g])=>Object.hasOwn(g,q.id)).map(([sid,g])=>[sid,cloneE(g[q.id])]);X.d.preguntas.splice(i,1);Object.values(X.d.notas).forEach(g=>delete g[q.id]);markDirty();renderExamAll();toast("dan","Pregunta eliminada",{label:"Deshacer",fn:()=>{X.d.preguntas.splice(i,0,q);for(const [sid,value] of previous)(X.d.notas[sid]||={})[q.id]=value;markDirty();renderExamAll();}});});}};
+confirmDel("Eliminar pregunta "+(i+1),esc(q.texto.slice(0,120))+" · "+questionCodes(q).join(", ")+" · "+q.max+" pts. Se conservarán las notas anteriores por identificador.",()=>{const previous=Object.entries(X.d.notas).filter(([,g])=>Object.hasOwn(g,q.id)).map(([sid,g])=>[sid,cloneE(g[q.id])]);X.d.preguntas.splice(i,1);Object.values(X.d.notas).forEach(g=>delete g[q.id]);markDirty();renderExamAll();toast("dan","Pregunta eliminada",{label:"Deshacer",fn:()=>{X.d.preguntas.splice(i,0,q);for(const [sid,value] of previous)(X.d.notas[sid]||={})[q.id]=value;markDirty();renderExamAll();}});});}};
 $("#qBulk").onclick=e=>{const b=e.target.closest("[data-b]");if(!b)return;const k=b.dataset.b,ids=[...SEL.q];if(k==="clear"){SEL.q.clear();renderQ();}
-else if(k==="del"){confirmDel("Eliminar "+ids.length+" preguntas","Se borran las preguntas seleccionadas y sus notas.",()=>{const snap=cloneE(X.d);X.d.preguntas=X.d.preguntas.filter(q=>!SEL.q.has(q.id));ids.forEach(id=>Object.values(X.d.notas).forEach(g=>delete g[id]));SEL.q.clear();markDirty();renderExamAll();toast("dan",ids.length+" preguntas eliminadas",{label:"Deshacer",fn:()=>{X.d=snap;markDirty();renderExamAll();}});});}
+else if(k==="del"){confirmDel("Eliminar "+ids.length+" preguntas","Se retirarán las preguntas seleccionadas y se conservarán las notas anteriores.",()=>{const snap=cloneE(X.d);X.d.preguntas=X.d.preguntas.filter(q=>!SEL.q.has(q.id));ids.forEach(id=>Object.values(X.d.notas).forEach(g=>delete g[id]));SEL.q.clear();markDirty();renderExamAll();toast("dan",ids.length+" preguntas eliminadas",{label:"Deshacer",fn:()=>{X.d=snap;markDirty();renderExamAll();}});});}
 else{modal(`<h3>${ic("chart")}Asignar puntaje</h3><p class="sub">${ids.length} pregunta(s).</p><div class="field"><label class="lbl">Puntaje</label><input type="number" class="inp" id="bpP" value="2" min="0.01" step="0.01"></div><div class="mfoot"><button class="btn bprim" id="bpOk">Aplicar</button><button class="btn" id="bpNo">Cancelar</button></div>`);$("#bpNo").onclick=closeModal;$("#bpOk").onclick=()=>{const v=Math.max(.01,num($("#bpP").value)||2);X.d.preguntas.forEach(q=>{if(SEL.q.has(q.id))setQuestionMax(q,v);});SEL.q.clear();closeModal();markDirty();renderExamAll();};}};
 let qd=null;const ql=$("#qList");
 ql.addEventListener("dragstart",e=>{const h=e.target.closest(".drag");if(!h)return;qd=h.closest(".qrow").dataset.q;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",qd);h.closest(".qrow").classList.add("dragging");});
@@ -2353,20 +2632,21 @@ $("#gZero").onclick=async()=>{
 };
 $("#gClearN").onclick=()=>{
   if(!canGrade()||Object.keys(gradeDraft(X.id)).length)return toast("warn","Guarda primero las notas pendientes.");
-  const examId=X.id,snapshot=cloneE(X.d.notas);
-  confirmDel("Borrar todas las notas","Se eliminan las notas de todos los estudiantes en esta evaluación. Las preguntas se conservan.",async()=>{
-    if(X.id!==examId||!await replaceExamGrades({},"Borró notas"))return;
-    toast("dan","Notas borradas",{label:"Deshacer",fn:()=>{if(X.id===examId)replaceExamGrades(snapshot,"Restauró notas");}});
+  const exam=cloneE(X.d),epoch=sessionEpoch;
+  confirmDel("Borrar calificaciones","Se respaldarán las notas actuales y se registrará cada borrado en el historial.",async()=>{
+    if(epoch!==sessionEpoch||X.id!==exam.id)return;
+    const changes=[];
+    for(const [sid,grades] of Object.entries(exam.notas||{}))for(const qid of Object.keys(grades)){
+      changes.push({sid,qid,before:gradeSnapshot(exam,sid,qid),value:null});
+    }
+    download("respaldo-notas.json",JSON.stringify({exams:[exam]}),"application/json");
+    await commitGradeRecovery(exam,changes);
   },"Borrar notas");
 };
 $("#gRoster").onclick=openExamStudents;
 
-$("#gExport").onclick=()=>{
-  const d=X.d,st=examStats(d),columns=questionColumns(d);
-  if(!st.studs.length||!columns.length)return toast("warn","Nada que exportar.");
-  csvFile("notas.csv",["Estudiante",...(d.group?["Curso académico"]:[]),...columns.map(({i,q})=>`P${i+1} (/${q.max})`),"Obtenido","Máximo","Nota /10","Nivel"],
-    st.rows.map(r=>[r.s.nombre,...(d.group?[r.s.curso]:[]),...columns.map(({q})=>questionScore(d.notas?.[r.s.id],q)?.ob??""),r.n?r2(r.ob):"",r.n?r2(r.mx):"",r.nota!==null?r2(r.nota).toFixed(2):"",r.nota!==null?lvl(r.nota*10).k:"S/N"]));
-};
+$("#gExport").onclick=exportGradeMenu;
+$("#gHistory").onclick=gradeHistory;
 function cellPosition(input){
   const [sid,key]=input.dataset.g.split("|");
   return {sid,key};
@@ -2410,20 +2690,15 @@ $("#gTable").addEventListener("paste",async e=>{
   const input=e.target.closest("[data-g]");
   if(!input||input.disabled||!canGrade())return;
   const txt=(e.clipboardData||window.clipboardData).getData("text");
-  if(!/\t|\n/.test(txt))return;
   e.preventDefault();
   const {sid,key}=cellPosition(input),rows=[...$("#gTable").querySelectorAll("[data-srow]")].map(row=>row.dataset.srow),columns=questionColumns(X.d);
-  const r0=rows.indexOf(sid),c0=columns.findIndex(c=>c.key===key),changes=[];
+  const r0=rows.indexOf(sid),c0=columns.findIndex(c=>c.key===key);
   if(r0<0||c0<0)return;
-  txt.replace(/\r?\n$/,"").split(/\r?\n/).forEach((line,ri)=>line.split("\t").forEach((value,ci)=>{
-    const row=rows[r0+ri],column=columns[c0+ci];
-    if(row&&column)changes.push({sid:row,column,value});
-  }));
-  stageGrades(changes);renderG();
+  pasteGrades(txt,rows,columns,r0,c0);
 });
 $("#rList").onclick=e=>{const p=e.target.closest("[data-res-plan]"),j=e.target.closest("[data-res-just]");if(p){setTab("reg");S.f.q=p.dataset.resPlan;$("#fQ").value=p.dataset.resPlan;renderAll();}if(j)justModal({asgId:X.d.asgId,parcial:X.d.parcial,codes:[j.dataset.resJust]});};
 ["elCurso","elMateria","elTipo","elQuim"].forEach(i=>$("#"+i).onchange=renderExList);$("#elQ").oninput=renderExList;
-$("#exList").onclick=e=>{const c=e.target.closest("[data-ex]");if(!c)return;const id=c.dataset.ex,a=e.target.closest("[data-exact]");if(a){if(a.dataset.exact==="del")delExam(id);else{const s=S.exams.find(x=>x.id===id),cp=cloneE(s);cp.asgId=assignmentFor(s)?.id||"";const scope=examCurriculum(cp);if(cp.preguntas.some(q=>!validAllocation(q)||questionSkills(q).some(g=>!scope.items.has(g.code)))){loadExam(id,"preg");return toast("warn","Corrige las destrezas de la evaluación antes de duplicarla.");}cp.id=uid();cp.nombre=s.nombre+" (copia)";cp.notas={};const currentGroup=asgById(cp.asgId);if(isGroup(currentGroup))cp.roster=Object.fromEntries(studentsOf(currentGroup.curso,currentGroup.anio).map(s=>[s.id,{id:s.id,nombre:s.nombre,curso:s.curso}]));if(cp.group&&!Object.keys(cp.roster||{}).length)return toast("warn","El grupo no tiene estudiantes matriculados.");cp.ts=Date.now();S.exams.unshift(cp);push({["exams/"+cp.id]:cp},{action:"Duplicó evaluación",detail:cp.nombre});renderAll();toast("ok","Evaluación duplicada sin notas",{label:"Abrir",fn:()=>loadExam(cp.id)});}return;}loadExam(id);};}
+$("#exList").onclick=e=>{const c=e.target.closest("[data-ex]");if(!c)return;const id=c.dataset.ex,a=e.target.closest("[data-exact]");if(a){if(a.dataset.exact==="del")delExam(id);else{const s=S.exams.find(x=>x.id===id),cp=cloneE(s);cp.asgId=assignmentFor(s)?.id||"";const scope=examCurriculum(cp);if(cp.preguntas.some(q=>!validAllocation(q)||questionSkills(q).some(g=>!scope.items.has(g.code)))){loadExam(id,"preg");return toast("warn","Corrige las destrezas de la evaluación antes de duplicarla.");}cp.id=uid();cp.nombre=s.nombre+" (copia)";cp.notas={};delete cp.gradeVersions;const currentGroup=asgById(cp.asgId);if(isGroup(currentGroup))cp.roster=Object.fromEntries(studentsOf(currentGroup.curso,currentGroup.anio).map(s=>[s.id,{id:s.id,nombre:s.nombre,curso:s.curso}]));if(cp.group&&!Object.keys(cp.roster||{}).length)return toast("warn","El grupo no tiene estudiantes matriculados.");cp.ts=Date.now();S.exams.unshift(cp);push({["exams/"+cp.id]:cp},{action:"Duplicó evaluación",detail:cp.nombre});renderAll();toast("ok","Evaluación duplicada sin notas",{label:"Abrir",fn:()=>loadExam(cp.id)});}return;}loadExam(id);};}
 /* ===== estudiantes ===== */
 function viewCourseRoster(curso,year){
   modal('<h3>'+ic("users")+'Estudiantes</h3><div id="teacherRoster"></div><div class="mfoot"><button class="btn" id="closeRoster">Cerrar</button></div>');
@@ -2456,7 +2731,7 @@ modal(`<h3>${ic("users")}Estudiantes</h3><div class="field"><label class="lbl">C
 $("#rsCurso").onchange=e=>{curso=e.target.value;draw();};$("#rsYear").onchange=e=>{year=e.target.value;draw();};
 $("#rC").onclick=closeModal;
 $("#rL").oninput=e=>{const i=e.target.closest("[data-ren]");if(!i)return;const s=S.students.find(x=>x.id===i.dataset.ren);if(s){s.nombre=i.value;clearTimeout(i._t);i._t=setTimeout(()=>push({["students/"+s.id]:s}),500);}};
-$("#rL").onclick=e=>{const b=e.target.closest("[data-rdel]");if(!b)return;const s=S.students.find(x=>x.id===b.dataset.rdel);confirmDel("Eliminar estudiante",`<b>${esc(s.nombre)}</b> y todas sus notas en las evaluaciones de ${esc(curso)}.`,()=>{delStudent(s.id,draw);});};
+$("#rL").onclick=e=>{const b=e.target.closest("[data-rdel]");if(!b)return;const s=S.students.find(x=>x.id===b.dataset.rdel);confirmDel("Eliminar estudiante",`<b>${esc(s.nombre)}</b> de la matrícula de ${esc(curso)}.`,()=>{delStudent(s.id,draw);});};
 const add=async()=>{const n=$("#rN").value.trim();if(n.length<3)return toast("warn","Escribe el nombre completo.");const s={id:uid(),nombre:n,curso,anio:year};const button=$("#rA");
 if(button.disabled)return;
 button.disabled=true;
@@ -2469,8 +2744,8 @@ button.disabled=true;
 const saved=await push(p,{action:"Importó estudiantes",detail:names.length+" · "+curso});
 button.disabled=false;
 if(saved===true&&button===$("#rBulkAdd")){draw();renderAll();toast("ok",names.length+" estudiantes añadidos.");}};
-$("#rWipe").onclick=()=>{const list=st;if(!list.length)return toast("info","El curso no tiene estudiantes.");confirmDel("Vaciar "+curso,"Se eliminan <b>"+list.length+"</b> estudiantes y todas sus notas de ese curso.",()=>{const p={};list.forEach(s=>{p["students/"+s.id]=null;S.exams.forEach(e=>{if(e.notas&&e.notas[s.id]){delete e.notas[s.id];p["exams/"+e.id+"/notas/"+s.id]=null;}});});const removed=new Set(list.map(s=>s.id));S.students=S.students.filter(s=>!removed.has(s.id));Object.assign(p,syncKeys(allExamKeys()));push(p,{action:"Vació curso",detail:curso});draw();renderAll();toast("dan",list.length+" estudiantes eliminados",{label:"Deshacer",fn:()=>{const q={};list.forEach(s=>{S.students.push(s);q["students/"+s.id]=s;});push(q);draw();renderAll();}});},"Vaciar");};};draw();}
-function delStudent(id,after){const i=S.students.findIndex(s=>s.id===id);if(i<0)return;const s=S.students[i],p={["students/"+id]:null};S.students.splice(i,1);S.exams.forEach(e=>{if(e.notas&&e.notas[id]){delete e.notas[id];p["exams/"+e.id+"/notas/"+id]=null;}});Object.assign(p,syncKeys(allExamKeys()));push(p,{action:"Eliminó estudiante",detail:s.nombre});renderAll();if(after)after();toast("dan",s.nombre+" eliminado(a)",{label:"Deshacer",fn:()=>{S.students.splice(i,0,s);push({["students/"+s.id]:s});renderAll();if(after)after();}});}
+$("#rWipe").onclick=()=>{const list=st;if(!list.length)return toast("info","El curso no tiene estudiantes.");confirmDel("Vaciar "+curso,"Se eliminan <b>"+list.length+"</b> estudiantes de la matrícula. Se conservan sus notas.",()=>{const p={};list.forEach(s=>{p["students/"+s.id]=null;});const removed=new Set(list.map(s=>s.id));S.students=S.students.filter(s=>!removed.has(s.id));Object.assign(p,syncKeys(allExamKeys()));push(p,{action:"Vació curso",detail:curso});draw();renderAll();toast("dan",list.length+" estudiantes eliminados",{label:"Deshacer",fn:()=>{const q={};list.forEach(s=>{S.students.push(s);q["students/"+s.id]=s;});push(q);draw();renderAll();}});},"Vaciar");};};draw();}
+function delStudent(id,after){const i=S.students.findIndex(s=>s.id===id);if(i<0)return;const s=S.students[i],p={["students/"+id]:null};S.students.splice(i,1);Object.assign(p,syncKeys(allExamKeys()));push(p,{action:"Eliminó estudiante",detail:s.nombre});renderAll();if(after)after();toast("dan",s.nombre+" eliminado(a)",{label:"Deshacer",fn:()=>{S.students.splice(i,0,s);push({["students/"+s.id]:s});renderAll();if(after)after();}});}
 function openStudent(id){const student=S.students.find(x=>x.id===id);const s=student||S.exams.flatMap(examStudents).find(x=>x.id===id);if(!s)return;const exs=S.exams.filter(e=>e.curso===s.curso||(e.group&&examStudents(e).some(member=>member.id===id))).sort((a,b)=>a.parcial-b.parcial),per=[];
 for(const e of exs){
   for(const code of examCodes(e)){
@@ -2482,7 +2757,7 @@ const scores=exs.map(e=>studentExamScore(e,id).pct).filter(v=>v!==null);
 const avg=scores.length?scores.reduce((sum,value)=>sum+value,0)/scores.length:null,L=avg!==null?lvl(avg):null;
 $("#drawer").innerHTML=`<div class="dwhead"><span class="avatar lg" style="--ac:${avColor(s.id)}">${initials(s.nombre)}</span><h3>${esc(s.nombre)}</h3><button class="bicon" id="stX">${ic("x")}</button></div><div class="dwbody"><div class="field"><label class="lbl">Nombre</label><input class="inp" id="stN" value="${esc(s.nombre)}"></div><div class="field"><label class="lbl">Curso</label><select class="sel" id="stC">${CURSOS.map(c=>`<option ${c===s.curso?"selected":""}>${c}</option>`).join("")}</select></div><div class="estats" style="margin-bottom:10px"><div class="estat"><b style="color:${L?L.c:"#8fa9b6"}">${avg!==null?(avg/10).toFixed(2):"—"}</b><span>promedio /10</span></div><div class="estat"><b style="color:#34d399">${per.filter(p=>p.pct>=70).length}/${per.length}</b><span>destrezas ≥70%</span></div></div>${per.map(p=>{const l=lvl(p.pct),sj=subjById(p.e.materia);return`<div class="stuev" style="--lc:${l.c}"><div class="t"><span class="chip qchip">P${p.e.parcial}</span><span class="chip mchip" style="--sc:${sj.color}"><i></i>${sj.name}</span><span class="code" style="--sc:${sj.color}">${p.code}</span><b>${esc(p.e.nombre)}</b></div><div class="b"><div class="bar" style="--sc:${l.c}"><i style="width:${p.pct}%"></i></div><span>${r2(p.ob)}/${r2(p.mx)} · ${Math.round(p.pct)}%</span><span class="lvl" style="--lc:${l.c}">${l.k}</span></div><div class="qbreak">${p.qs.map(q=>{const skill=questionSkills(q).find(g=>g.code===p.code),v=skillScore(p.e.notas?.[s.id],q,skill);return`<div class="qb"><b>P${p.e.preguntas.indexOf(q)+1}</b><span class="t">${esc(q.texto)}</span><b>${v===null?"—":v}/${skill.max}</b></div>`;}).join("")}</div><button class="btn sm" style="margin-top:7px" data-st-ex="${p.e.id}">${ic("edit")}Editar notas</button></div>`;}).join("")||'<div class="cbcount" style="padding:12px">Sin notas registradas.</div>'}</div><div class="dwfoot"><button class="btn bprim" id="stS">${ic("check")}Guardar</button><button class="btn bdan" id="deleteStudentBtn">${ic("trash")}Eliminar</button></div>`;
 $("#scrim").classList.add("show");$("#drawer").classList.add("show");$("#stX").onclick=closeDrawer;if(!student||Cloud.me.role==="docente"){for(const id of ["stN","stC","stS","deleteStudentBtn"])$("#"+id).disabled=true;}$$("#drawer [data-st-ex]").forEach(b=>b.onclick=()=>{closeDrawer();loadExam(b.dataset.stEx,"cal");});
-$("#stS").onclick=()=>{const n=$("#stN").value.trim(),nc=$("#stC").value;if(n.length<3)return toast("warn","Nombre corto.");const p={};if(nc!==s.curso){S.exams.forEach(e=>{if(e.curso===s.curso&&e.notas&&e.notas[s.id]){delete e.notas[s.id];p["exams/"+e.id+"/notas/"+s.id]=null;}});Object.assign(p,syncKeys(allExamKeys()));}s.nombre=n;s.curso=nc;p["students/"+s.id]=s;push(p,{action:"Editó estudiante",detail:n});renderAll();closeDrawer();toast("ok","Estudiante actualizado.");};
+$("#stS").onclick=()=>{const n=$("#stN").value.trim(),nc=$("#stC").value;if(n.length<3)return toast("warn","Nombre corto.");const p={};s.nombre=n;s.curso=nc;p["students/"+s.id]=s;push(p,{action:"Editó estudiante",detail:n});renderAll();closeDrawer();toast("ok","Estudiante actualizado.");};
 $("#deleteStudentBtn").onclick=()=>{closeDrawer();confirmDel("Eliminar estudiante",esc(s.nombre),()=>delStudent(s.id));};}
 /* ===== calificaciones ===== */
 function calExams(){const c=$("#cCurso").value,m=$("#cMateria").value,q=$("#cQuim").value,a=$("#cAnio").value;return S.exams.filter(e=>examMatchesCourse(e,c)&&(!m||subjectMatches(e.materia,m))&&(!q||e.quimestre===+q)&&e.anio===a).sort((x,y)=>x.parcial-y.parcial||x.ts-y.ts);}
@@ -2939,8 +3214,9 @@ window.loginGoogle=async function(){
   }finally{if(button)button.disabled=false;}
 };
 const institutionalLogin=document.getElementById("institutionalLogin");if(institutionalLogin)institutionalLogin.addEventListener("click",()=>window.loginGoogle());
-function initPub(){$("#pubGoogle").onclick=()=>loginGoogle();$("#bGoogle").onclick=()=>loginGoogle();$("#bSwitchAccount").onclick=()=>loginGoogle();
+function initPub(){$("#pubGoogle").onclick=()=>loginGoogle();$("#bGoogle").onclick=()=>loginGoogle();$("#bSwitchAccount").onclick=()=>{if(!leaveGrades(()=>loginGoogle()))loginGoogle();};
 $("#bScope").onclick=()=>{
+  if(leaveGrades(()=>$("#bScope").click()))return;
   if(Cloud.mode!=="online"||Cloud.me.role==="docente"||!Cloud.room)return;
   Cloud.globalView=!Cloud.globalView;closeModal();closeDrawer();activeAssignmentId="";
   X.id=null;X.d=blankE();X.dirty=false;X.sub="datos";
@@ -2969,7 +3245,7 @@ $("#iniQa").innerHTML=[["reg","plus","Agregar registro"],["eval","quiz","Crear e
 $$("#iniQa [data-go]").forEach(b=>b.onclick=()=>setTab(b.dataset.go));
 }catch(e){console.error(e);}}
 $("#bTheme").onclick=()=>{const d=document.documentElement,n=d.dataset.theme==="light"?"dark":"light";d.dataset.theme=n;try{localStorage.setItem("hca_theme",n);}catch(e){}};
-function setTab(t){S.tab=t;$$("#tabs .tab").forEach(b=>{const active=b.dataset.tab===t;b.classList.toggle("on",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});["ini","reg","eval","cal","seg","est","cat","aud","pub"].forEach(k=>{const s=$("#tab-"+k);s.hidden=k!==t;if(k===t){s.classList.remove("reveal");void s.offsetWidth;s.classList.add("reveal");}});
+function setTab(t){if(S.tab==="eval"&&t!=="eval"&&leaveGrades(()=>setTab(t)))return;S.tab=t;$$("#tabs .tab").forEach(b=>{const active=b.dataset.tab===t;b.classList.toggle("on",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});["ini","reg","eval","cal","seg","est","cat","aud","pub"].forEach(k=>{const s=$("#tab-"+k);s.hidden=k!==t;if(k===t){s.classList.remove("reveal");void s.offsetWidth;s.classList.add("reveal");}});
 if(t==="ini")renderIni();if(t==="eval")renderExamAll();if(t==="cal")renderCal();if(t==="seg")renderSeg();if(t==="est")renderEst();if(t==="cat")renderCatalog();if(t==="aud")renderAudit();if(t==="pub"){renderPub();diag();}
 scrollTo({top:0,behavior:"smooth"});}
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(b)setTab(b.dataset.tab);};
@@ -2981,7 +3257,7 @@ $("#brandIc").innerHTML=`<img src="${LOGO}" alt="Hope Christian Academy">`;$("#f
 $("#bAdd").innerHTML=ic("plus")+"Agregar registro";$("#bGoEval").innerHTML=ic("quiz")+"Crear evaluación por preguntas";$("#bJustForm").innerHTML=ic("flag")+"Justificar destreza no vista";$("#bNewAsg2").innerHTML=ic("link")+"Nueva asignación docente";$("#bSaveView").innerHTML=ic("save")+"Vista";$("#bCsv").innerHTML=ic("download")+"CSV";$("#bRecalc").innerHTML=ic("undo")+"Recalcular";
 $("#exSave").innerHTML=ic("save")+"Guardar y actualizar";$("#exNew").innerHTML=ic("plus")+"Nueva";$("#exPrint").innerHTML=ic("print");
 $("#qAdd").innerHTML=ic("plus")+"Pregunta";$("#qFromCat").innerHTML=ic("target")+"Desde catálogo";$("#qImportBtn").innerHTML=ic("upload")+"Subir preguntas";$("#qTemplate").innerHTML=ic("download")+"Descargar plantilla Excel";$("#qExport").innerHTML=ic("download")+"Exportar";
-$("#gZero").innerHTML=ic("check")+"Vacíos → 0";$("#gClearN").innerHTML=ic("trash")+"Borrar notas";$("#gExport").innerHTML=ic("download")+"CSV";$("#gRoster").innerHTML=ic("users")+"Seleccionar estudiantes";
+$("#gZero").innerHTML=ic("check")+"Vacíos → 0";$("#gClearN").innerHTML=ic("trash")+"Borrar notas";$("#gExport").innerHTML=ic("download")+"Descargar notas";$("#gRoster").innerHTML=ic("users")+"Seleccionar estudiantes";
 $("#bRoster").innerHTML=ic("users")+"Estudiantes";$("#bNewEvalCal").innerHTML=ic("plus")+"Nueva evaluación";$("#bCalXls").innerHTML=ic("xls")+"Excel";
 $("#sgPdf").innerHTML=ic("pdf")+"PDF";$("#sgXls").innerHTML=ic("xls")+"Excel";$("#esPdf").innerHTML=ic("pdf")+"PDF";$("#esXls").innerHTML=ic("xls")+"Excel";
 $("#bPdf").innerHTML=ic("pdf")+"Exportar PDF";$("#bXls").innerHTML=ic("xls")+"Exportar Excel";$("#bJson").innerHTML=ic("download")+"Respaldo JSON";$("#bImp").innerHTML=ic("upload")+"Importar respaldo";$("#bPrint").innerHTML=ic("print")+"Imprimir";$("#bAddDest").innerHTML=ic("plus")+"Nueva destreza";$("#bAct").innerHTML=ic("bell");
