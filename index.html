@@ -592,7 +592,7 @@ function studentsOf(course,year){
 function rosterMessage(course,year){
   if(!Cloud.connected)return "Sin conexión a Firebase. Intenta nuevamente al reconectar.";
   const state=S.rosterStates?.[year+"/"+course]||S.rosterVersionError;
-  if(Cloud.me.role==="docente"&&!S.asg.some(a=>a.anio===year&&a.curso===course))return "Selecciona uno de tus cursos asignados para este año lectivo.";
+  if(Cloud.me.role==="docente"&&!S.asg.some(a=>a.anio===year&&(a.curso===course||a.cursos?.[course]===true)))return "Selecciona uno de tus cursos asignados para este año lectivo.";
   if(state==="ready"&&!S.rosterReady&&!studentsOf(course,year).length)return "Matrícula pendiente de sincronización. Coordinación debe abrir la plataforma en línea.";
   if(state==="denied")return "Firebase denegó el acceso a esta matrícula. Revisa la asignación y el año lectivo.";
   if(state==="error")return "No se pudo consultar la matrícula.";
@@ -600,7 +600,10 @@ function rosterMessage(course,year){
   return "";
 }
 
-const examStudents=e=>e.group===true?sortStudents(vals(e.roster)):studentsOf(e.curso,e.anio);
+function examStudents(e){
+  if(e.classList?.enabled)return sortStudents(vals(e.classList.students).filter(s=>s.active!==false));
+  return e.group===true?sortStudents(vals(e.roster)):studentsOf(e.curso,e.anio);
+}
 const isGroupCourse=course=>String(course||"").startsWith("grp_");
 const examMatchesCourse=(e,course)=>!course||e.curso===course||(e.group===true&&examStudents(e).some(s=>s.curso===course));
 const examHistoryStudents=(exams,course,year)=>{
@@ -785,7 +788,7 @@ await F.update(F.ref(db,room),updates);if(log&&!teacher&&epoch===sessionEpoch)aw
 return epoch===sessionEpoch;}
 catch(e){toast("dan","No se pudo guardar en la nube: "+(e.code||e.message));return false;}}
 const base=()=>"ccnn/"+enc(Cloud.ws);
-function hydrate(v){S.courseRosters=v.courseRosters||{};S.rosterStates=v.rosterStates||{};S.rosterReady=v.rosterVersion===1;S.rosterVersionError=typeof v.rosterVersion==="string"?v.rosterVersion:"";S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));if(X.id&&X.d){const saved=S.exams.find(e=>e.id===X.id);if(saved)X.d.notas=cloneE(saved.notas);}S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
+function hydrate(v){S.courseRosters=v.courseRosters||{};S.rosterStates=v.rosterStates||{};S.rosterReady=v.rosterVersion===1;S.rosterVersionError=typeof v.rosterVersion==="string"?v.rosterVersion:"";S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));if(X.id&&X.d){const saved=S.exams.find(e=>e.id===X.id);if(saved){X.d.notas=cloneE(saved.notas);if(saved.classList)X.d.classList=cloneE(saved.classList);else delete X.d.classList;}}S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
 buildCatalog();fillAsgSelects();
 if(Cloud.me.role==="docente"&&S.asg.length){
   const course=$("#cCurso"),year=$("#cAnio"),available=S.asg.filter(a=>a.anio===year.value);
@@ -915,7 +918,7 @@ function authorityRoomData(room,user,showAll){
   view.students=Object.fromEntries(Object.entries(room.students||{}).filter(([,s])=>courses.has(s.curso)));
   view.rosterVersion=room.rosterVersion;
   view.courseRosters={};
-  for(const a of own){const roster=room.courseRosters?.[a.anio]?.[a.curso];if(roster)(view.courseRosters[a.anio]??={})[a.curso]=roster;}
+  for(const a of own){const roster=room.courseRosters?.[a.anio]?.[a.curso];if(roster)(view.courseRosters[a.anio]??={})[a.curso]=roster;if(isGroup(a))for(const c of Object.keys(a.cursos||{}))if(room.courseRosters?.[a.anio]?.[c])(view.courseRosters[a.anio]??={})[c]=room.courseRosters[a.anio][c];}
   return view;
 }
 function roomCallback(epoch,fn){
@@ -1046,7 +1049,8 @@ function subscribeSharedRosters(D,epoch,draw){
     lastAssignments=assignments;
     const scopes=new Map();
     for(const a of Object.values(assignments)){
-      if(!isGroup(a)&&a.anio&&CURSOS.includes(a.curso))scopes.set(a.anio+"/"+a.curso,a);
+      const courses=isGroup(a)?Object.keys(a.cursos||{}):[a.curso];
+      for(const curso of courses)if(a.anio&&CURSOS.includes(curso))scopes.set(a.anio+"/"+curso,{...a,curso});
     }
     for(const [key,entry] of listeners){
       if(scopes.get(key)?.id===entry.id)continue;
@@ -1071,7 +1075,7 @@ function subscribeSharedRosters(D,epoch,draw){
         },failed);
       };
       // Existing per-course grants remain readable even when a grant refresh fails.
-      D.set(D.ref(db,room+"/rosterAccess/"+uid+"/"+key),a.id).then(subscribe,subscribe);
+      D.set(D.ref(db,room+"/rosterAccess/"+uid+"/"+key),a.id).then(subscribe,err=>{console.warn("rosterAccess",err.code);subscribe();});
     }
   }
   return subscription;
@@ -1083,8 +1087,10 @@ function subscribeTeacher(D,epoch){
     if(epoch!==sessionEpoch||Cloud.mode!=="online"||Cloud.me.email!==email)return;
     const visibleRosters={};
     for(const a of Object.values(assignments)){
-      const roster=rosterSubscription?.rosters[a.anio]?.[a.curso];
-      if(roster&&!isGroup(a))(visibleRosters[a.anio]??={})[a.curso]=roster;
+      for(const course of isGroup(a)?Object.keys(a.cursos||{}):[a.curso]){
+        const roster=rosterSubscription?.rosters[a.anio]?.[course];
+        if(roster)(visibleRosters[a.anio]??={})[course]=roster;
+      }
     }
     const view={asg:assignments,courseRosters:visibleRosters,rosterStates:rosterSubscription?.states,rosterVersion:rosterSubscription?.version};
     for(const k of SCOPED)view[k]=Object.assign({},...[...entries.values()].map(v=>v[k]));
@@ -1095,7 +1101,7 @@ function subscribeTeacher(D,epoch){
   const clear=()=>{for(const entry of entries.values())entry.stop.forEach(fn=>fn());entries.clear();};
   Cloud.unsub.push(clear,D.onValue(query("asg","email",email),snap=>{
     if(epoch!==sessionEpoch)return;
-    assignments=Object.fromEntries(Object.entries(snap.val()||{}).filter(([,a])=>!a.ownerUid||a.ownerUid===Cloud.uid));
+    assignments=Object.fromEntries(Object.entries(snap.val()||{}).filter(([,a])=>!a.ownerUid||a.ownerUid===Cloud.uid).map(([id,a])=>[id,{...a,id}]));
     rosterSubscription.refresh(assignments);
     for(const [id,entry] of entries)if(!Object.hasOwn(assignments,id)){entry.stop.forEach(fn=>fn());entries.delete(id);}
     for(const id of Object.keys(assignments)){
@@ -1607,7 +1613,7 @@ function renderG(){const d=previewGrades(X.d),st=examStats(d),s=subjById(d.mater
 renderPendingGrades();
 $("#gAcademicWrap").hidden=!d.group;
 const rosterNotice=d.curso&&!d.group?rosterMessage(d.curso,d.anio):"";
-if(!d.curso||!d.preguntas.length||!st.studs.length){t.innerHTML="";em.hidden=false;em.innerHTML=!d.curso?`${ic("link")}<b>Selecciona la asignación</b>Elige curso · materia · docente en «Datos».`:!d.preguntas.length?`${ic("quiz")}<b>Primero crea las preguntas</b>Ve a «Preguntas y destrezas».`:rosterNotice?`${ic("users")}<b>${esc(rosterNotice)}</b>`:`${ic("users")}<b>Sin estudiantes en ${esc(courseLabel(d.curso))}</b><br><button class="btn sm" style="margin-top:10px" id="geAdd">${ic("plus")}Añadir estudiantes</button>`;if($("#geAdd")&&Cloud.me.role==="docente")$("#geAdd").hidden=true;if($("#geAdd"))$("#geAdd").onclick=()=>d.group?openLearningGroup(asgById(d.asgId)):openRoster(d.curso,d.anio);$("#gStats").innerHTML="";return;}
+if(!d.curso||!d.preguntas.length||!st.studs.length){t.innerHTML="";em.hidden=false;em.innerHTML=!d.curso?`${ic("link")}<b>Selecciona la asignación</b>Elige curso · materia · docente en «Datos».`:!d.preguntas.length?`${ic("quiz")}<b>Primero crea las preguntas</b>Ve a «Preguntas y destrezas».`:rosterNotice?`${ic("users")}<b>${esc(rosterNotice)}</b>`:`${ic("users")}<b>Sin estudiantes en ${esc(courseLabel(d.curso))}</b><br><button class="btn sm" style="margin-top:10px" id="geAdd">${ic("plus")}Añadir estudiantes</button>`;if($("#geAdd"))$("#geAdd").onclick=openExamStudents;$("#gStats").innerHTML="";return;}
 em.hidden=true;
 const academic=$("#gAcademic"),current=academic.value;
 $("#gAcademicWrap").hidden=!d.group;
@@ -1652,7 +1658,7 @@ if(e.group&&!Object.keys(e.roster||{}).length)return toast("warn","Coordinación
 if(previous)S.exams[S.exams.indexOf(previous)]=e;else S.exams.unshift(e);
 
 const examPath="exams/"+e.id;
-const paths=previous?Object.fromEntries(Object.entries(e).filter(([key])=>key!=="notas"&&key!=="roster").map(([key,value])=>[examPath+"/"+key,value])):{[examPath]:e};
+const paths=previous?Object.fromEntries(Object.entries(e).filter(([key])=>key!=="notas"&&key!=="roster"&&key!=="classList").map(([key,value])=>[examPath+"/"+key,value])):{[examPath]:e};
 
 savingExam=true;
 try{
@@ -1908,11 +1914,15 @@ function previewGrades(exam,onlyStudent){
   }
   return {...exam,notas};
 }
+const gradeStatus=new Map();
 function renderPendingGrades(){
   const count=Object.keys(gradeDraft(X.id)).length;
   $("#gSaveDraft").textContent=savingGrades?"Guardando…":"Guardar calificaciones";
-  $("#gPending").hidden=!count;
-  $("#gPending").textContent=count+" sin guardar";
+  const state=gradeStatus.get(gradeDraftKey(X.id));
+  const failed=count&&(state==="failed"||!Cloud.connected);
+  $("#gPending").hidden=!count&&!state;
+  $("#gPending").textContent=state==="saving"&&Cloud.connected?"🔵 Guardando…":failed?"🔴 Error de sincronización — Reintentar":count?"🟡 Cambios pendientes ("+count+")":state==="saved"?"🟢 Calificaciones guardadas correctamente":"";
+  if(failed)$("#gSaveDraft").textContent="Reintentar";
   $("#gSaveDraft").disabled=!count||!canGrade()||savingGrades;
   $("#gRecover").hidden=Cloud.me.role==="docente"||!X.id;
 }
@@ -1943,12 +1953,14 @@ async function savePendingGrades(){
     }
     paths["exams/"+id+"/notas/"+sid+"/"+qid]=score;
   }
-  savingGrades=true;renderPendingGrades();
+  gradeStatus.set(key,"saving");savingGrades=true;renderPendingGrades();
   try{
     if(await push(paths)!==true||epoch!==sessionEpoch){
+      gradeStatus.set(key,"failed");
       if(epoch===sessionEpoch)toast("warn","No se confirmó el guardado. Las notas siguen pendientes. Vuelve a intentar.");
       return false;
     }
+    gradeStatus.set(key,"saved");
     for(const [cell,raw] of batch)if(draft[cell]===raw)delete draft[cell];
     persistGradeDraft(key,draft);
     const latest=S.exams.find(e=>e.id===id);
@@ -2038,6 +2050,81 @@ async function writeExamGrades(notas,action){
     }
     return true;
   }finally{savingGrades=false;if(X.d===d&&X.sub==="cal")renderG();}
+}
+function openExamStudents(){
+  const exam=S.exams.find(e=>e.id===X.id),assignment=exam&&assignmentFor(exam);
+  if(!assignment||!canGrade())return toast("warn","Guarda la evaluación antes de seleccionar estudiantes.");
+  const epoch=sessionEpoch,courses=exam.group?Object.keys(assignment.cursos||{}):[exam.curso];
+  const pool=new Map(),selected=new Set(examStudents(exam).map(s=>s.id));
+  const include=s=>{if(courses.includes(s.curso))pool.set(s.id,{id:s.id,curso:s.curso,nombre:s.nombre});};
+  vals(exam.classList?.students).forEach(include);
+  vals(exam.roster).forEach(include);
+  if(exam.group)vals(assignment.members).forEach(include);
+  for(const course of courses)studentsOf(course,exam.anio).forEach(include);
+  const normalize=name=>name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLowerCase();
+  modal(`<h3>Seleccionar estudiantes</h3><p class="sub">${esc(exam.nombre)} · ${esc(exam.anio)}</p>
+    <p class="sub">${esc([...new Set(courses.map(c=>rosterMessage(c,exam.anio)).filter(Boolean))].join(" "))}</p>
+    <input class="inp" id="pickName" placeholder="Buscar por nombre o apellido">
+    <label><input type="checkbox" id="pickAll"> Seleccionar todos los visibles</label>
+    <div class="picklist" id="pickStudents"></div>
+    <div class="field"><label class="lbl">Añadir solo a esta evaluación</label>
+    <select class="sel" id="pickCourse">${courses.map(c=>`<option>${esc(c)}</option>`).join("")}</select>
+    <textarea class="inp" id="pickPaste" placeholder="Nombre y apellido o lista de Excel, una fila por estudiante"></textarea>
+    <button class="btn" id="pickAdd">Añadir estudiantes</button></div>
+    <p class="sub" id="pickCount"></p><div class="mfoot"><button class="btn bprim" id="pickSave">Guardar selección</button><button class="btn" id="pickCancel">Cancelar</button></div>`,true);
+  const visible=()=>sortStudents([...pool.values()].filter(s=>normalize(s.nombre).includes(normalize($("#pickName").value))));
+  function draw(){
+    const rows=visible();
+    $("#pickAll").checked=rows.length>0&&rows.every(s=>selected.has(s.id));
+    $("#pickStudents").innerHTML=rows.map(s=>`<label class="pickitem"><input type="checkbox" data-pick="${esc(s.id)}" ${selected.has(s.id)?"checked":""}><p>${esc(s.nombre)} · ${esc(s.curso)}</p></label>`).join("");
+    $("#pickCount").textContent=selected.size+" seleccionados. Retirar conserva las notas anteriores.";
+  }
+  $("#pickName").oninput=draw;
+  $("#pickStudents").onchange=e=>{
+    const id=e.target.dataset.pick;
+    if(id)e.target.checked?selected.add(id):selected.delete(id);
+    draw();
+  };
+  $("#pickAll").onchange=e=>{
+    for(const s of visible())e.target.checked?selected.add(s.id):selected.delete(s.id);
+    draw();
+  };
+  $("#pickAdd").onclick=()=>{
+    const curso=$("#pickCourse").value;
+    for(const line of $("#pickPaste").value.split(/\r?\n/)){
+      const nombre=line.trim().replace(/\s+/g," ");
+      if(!nombre)continue;
+      const matches=[...pool.values()].filter(s=>s.curso===curso&&normalize(s.nombre)===normalize(nombre));
+      if(matches.length>1){toast("warn","Hay homónimos. Selecciona individualmente.");continue;}
+      const student=matches[0]||{id:"local_"+uid(),nombre,curso};
+      include(student);selected.add(student.id);
+    }
+    $("#pickPaste").value="";$("#pickName").value="";draw();
+  };
+  $("#pickCancel").onclick=closeModal;
+  $("#pickSave").onclick=async()=>{
+    if(epoch!==sessionEpoch||X.id!==exam.id)return;
+    if($("#pickPaste").value.trim())return toast("warn","Pulsa Añadir estudiantes antes de guardar.");
+    if(!Cloud.connected)return toast("warn","Sin conexión. Reintenta al reconectar.");
+    if(Object.keys(gradeDraft(exam.id)).some(k=>!selected.has(k.split("|")[0])))return toast("warn","Guarda las notas pendientes antes de retirar al estudiante.");
+    const paths={},basePath="exams/"+exam.id+"/classList/";
+    paths[basePath+"enabled"]=true;
+    const previous=exam.classList?.students||{};
+    for(const s of pool.values()){
+      const active=selected.has(s.id);
+      if(!active&&!previous[s.id]&&!exam.notas?.[s.id])continue;
+      if(previous[s.id]&&previous[s.id].active===active)continue;
+      paths[basePath+"students/"+s.id]={...s,active};
+    }
+    const button=$("#pickSave");
+    button.disabled=true;
+    const ok=await push(paths);
+    if(epoch!==sessionEpoch||X.id!==exam.id||$("#pickSave")!==button)return;
+    button.disabled=false;
+    if(!ok)return toast("warn","Selección pendiente. Vuelve a intentar.");
+    closeModal();renderG();toast("ok","Selección guardada.");
+  };
+  draw();
 }
 function initEval(){
 $("#elCurso").innerHTML+=CURSOS.map(c=>`<option>${c}</option>`).join("");$("#elMateria").innerHTML+=SUBJ.map(s=>`<option value="${s.id}">${s.name}</option>`).join("");$("#elTipo").innerHTML+=["Examen Quimestral","Examen Parcial","Prueba","Lección","Laboratorio","Taller","Proyecto"].map(t=>`<option>${t}</option>`).join("");
@@ -2148,7 +2235,7 @@ $("#gClearN").onclick=()=>{
     toast("dan","Notas borradas",{label:"Deshacer",fn:()=>{if(X.id===examId)replaceExamGrades(snapshot,"Restauró notas");}});
   },"Borrar notas");
 };
-$("#gRoster").onclick=()=>{if(!X.d.curso)return toast("warn","Selecciona la asignación.");const group=asgById(X.d.asgId);return isGroup(group)&&Cloud.me.role!=="docente"?openLearningGroup(group):openRoster(X.d.curso,X.d.anio);};
+$("#gRoster").onclick=openExamStudents;
 
 $("#gExport").onclick=()=>{
   const d=X.d,st=examStats(d),columns=questionColumns(d);
@@ -2770,7 +2857,7 @@ $("#brandIc").innerHTML=`<img src="${LOGO}" alt="Hope Christian Academy">`;$("#f
 $("#bAdd").innerHTML=ic("plus")+"Agregar registro";$("#bGoEval").innerHTML=ic("quiz")+"Crear evaluación por preguntas";$("#bJustForm").innerHTML=ic("flag")+"Justificar destreza no vista";$("#bNewAsg2").innerHTML=ic("link")+"Nueva asignación docente";$("#bSaveView").innerHTML=ic("save")+"Vista";$("#bCsv").innerHTML=ic("download")+"CSV";$("#bRecalc").innerHTML=ic("undo")+"Recalcular";
 $("#exSave").innerHTML=ic("save")+"Guardar y actualizar";$("#exNew").innerHTML=ic("plus")+"Nueva";$("#exPrint").innerHTML=ic("print");
 $("#qAdd").innerHTML=ic("plus")+"Pregunta";$("#qFromCat").innerHTML=ic("target")+"Desde catálogo";$("#qImportBtn").innerHTML=ic("upload")+"Subir preguntas";$("#qTemplate").innerHTML=ic("download")+"Descargar plantilla Excel";$("#qExport").innerHTML=ic("download")+"Exportar";
-$("#gZero").innerHTML=ic("check")+"Vacíos → 0";$("#gClearN").innerHTML=ic("trash")+"Borrar notas";$("#gExport").innerHTML=ic("download")+"CSV";$("#gRoster").innerHTML=ic("users")+"Estudiantes";
+$("#gZero").innerHTML=ic("check")+"Vacíos → 0";$("#gClearN").innerHTML=ic("trash")+"Borrar notas";$("#gExport").innerHTML=ic("download")+"CSV";$("#gRoster").innerHTML=ic("users")+"Seleccionar estudiantes";
 $("#bRoster").innerHTML=ic("users")+"Estudiantes";$("#bNewEvalCal").innerHTML=ic("plus")+"Nueva evaluación";$("#bCalXls").innerHTML=ic("xls")+"Excel";
 $("#sgPdf").innerHTML=ic("pdf")+"PDF";$("#sgXls").innerHTML=ic("xls")+"Excel";$("#esPdf").innerHTML=ic("pdf")+"PDF";$("#esXls").innerHTML=ic("xls")+"Excel";
 $("#bPdf").innerHTML=ic("pdf")+"Exportar PDF";$("#bXls").innerHTML=ic("xls")+"Exportar Excel";$("#bJson").innerHTML=ic("download")+"Respaldo JSON";$("#bImp").innerHTML=ic("upload")+"Importar respaldo";$("#bPrint").innerHTML=ic("print")+"Imprimir";$("#bAddDest").innerHTML=ic("plus")+"Nueva destreza";$("#bAct").innerHTML=ic("bell");

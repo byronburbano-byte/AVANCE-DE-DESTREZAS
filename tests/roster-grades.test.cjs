@@ -106,8 +106,8 @@ test('all three English blocks preserve academic courses and reject cross-year m
 });
 
 test('roster status distinguishes offline, denied, pending and confirmed empty', () => {
-  const ctx = vm.createContext({ Cloud: { connected: false }, S: { rosterStates: {} } });
-  vm.runInContext(section('function rosterMessage(', 'const examStudents='), ctx);
+  const ctx = vm.createContext({ Cloud: { connected: false, me: {role:'docente'} }, S: { asg: [{anio:year,curso:'course'}], rosterStates: {} } });
+  vm.runInContext(section('function rosterMessage(', 'function examStudents('), ctx);
   const label = vm.runInContext('rosterMessage', ctx);
   assert.match(label('course', year), /Sin conexi/);
   ctx.Cloud.connected = true;
@@ -123,7 +123,7 @@ test('grades remain isolated across concurrent saves, reload and denied writes',
   const db = {}, storage = new Map(), events = [];
   function login(uid, id) {
     const e = { id, docente: uid, anio: year, curso: '3ro BGU', preguntas: [q], notas: structuredClone(db[id] || {}) };
-    const Cloud = { uid, ws: 'room', cfg: { projectId: 'test' }, connected: true, me: { role: 'docente' } };
+    const Cloud = { uid, mode:'online', ws: 'room', cfg: { projectId: 'test' }, connected: true, me: { role: 'docente' } };
     const ctx = vm.createContext({
       Cloud, sessionEpoch: 1, S: { exams: [e] }, X: { id, d: structuredClone(e) }, q, cloneE: structuredClone,
       $: () => ({}), canGrade: () => true, assignmentFor: () => ({ id }), examStudents: () => [{ id: 's0' }, { id: 's1' }],
