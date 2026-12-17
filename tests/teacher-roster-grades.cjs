@@ -33,6 +33,30 @@ async function exercise(){
   }
   assert.equal(S.asg.length,15);renderCal();assert.match($('#calTable').innerHTML,/Alumno/);
   console.log('15 cursos, matrícula de lectura, aislamiento por año y propietario OK');
+  const social={...e,id:'quiz',assignmentId:'a7',curso:'6to EGB',nombre:'Quimestral 6th grade',
+    preguntas:Array.from({length:14},(_,i)=>({id:'p'+i,max:i<6?1:.5,code:'SS'+(i%8),texto:'Pregunta '+i}))};
+  emit('exams:a7',{quiz:social});
+  Object.assign(X,{id:social.id,d:cloneE(social),dirty:false,sub:'cal'});
+  $('#gRoster').onclick();
+  $('#pickName').value='Alumno 11';
+  $('#pickName').oninput();
+  assert.equal(($('#pickStudents').innerHTML.match(/data-pick=/g)||[]).length,1);
+  $('#pickAll').onchange({target:{checked:false}});
+  $('#pickCourse').value=social.curso;
+  $('#pickPaste').value='Nueva\tEstudiante\nNueva Estudiante\nAlumno 1';
+  $('#pickAdd').onclick();
+  await $('#pickSave').onclick();
+  const rows=Object.entries(calls.at(-1)).filter(([key])=>key.startsWith('exams/quiz/classList/students/'));
+  assert.equal(rows.length,12);
+  assert.equal(rows.filter(([,s])=>s.nombre==='Nueva Estudiante').length,1);
+  assert(!rows.some(([,s])=>s.nombre==='Alumno 11'));
+  const classList={enabled:true,students:Object.fromEntries(rows.map(([,s])=>[s.id,s]))};
+  emit('exams:a7',{quiz:{...social,classList}});
+  renderG();
+  assert.equal(($('#gTable').innerHTML.match(/data-g=/g)||[]).length,168);
+  assert.equal(studentsOf('6to EGB',year).length,12);
+  console.log('6to EGB: búsqueda, exclusión, pegado sin duplicados, 12 x 14 celdas OK');
+  calls.length=0;
   emit('exams:a',{ex:e});Object.assign(X,{id:e.id,d:cloneE(e),dirty:false,sub:'cal'});S.tab='eval';renderG();
   assert.equal(($('#gTable').innerHTML.match(/data-g=/g)||[]).length,24);
   const sid='s14_0',cell=sid+'|p1',path='exams/ex/notas/'+sid+'/p1';

@@ -67,7 +67,17 @@
             },
             "notas": {
               "$student": {
-                ".validate": "newData.parent().parent().child('group').val() !== true || newData.parent().parent().child('roster').child($student).exists()"
+                ".validate": "newData.parent().parent().child('group').val() !== true || newData.parent().parent().child('roster').child($student).exists() || newData.parent().parent().child('classList/students').child($student).child('active').val() === true"
+              }
+            },
+            "classList": {
+              "enabled": {
+                ".validate": "newData.val() === true"
+              },
+              "students": {
+                "$student": {
+                  ".validate": "newData.hasChildren(['id','nombre','curso','active']) && newData.child('id').val() === $student && newData.child('nombre').isString() && newData.child('active').isBoolean() && newData.child('curso').isString() && ((newData.parent().parent().parent().child('group').val() !== true && newData.child('curso').val() === newData.parent().parent().parent().child('curso').val()) || (newData.parent().parent().parent().child('group').val() === true && root.child('ccnn').child($sala).child('asg').child(newData.parent().parent().parent().child('assignmentId').val()).child('cursos').child(newData.child('curso').val()).val() === true))"
+                }
               }
             }
           }
@@ -91,7 +101,7 @@
             ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && auth.uid === $uid",
             "$year": {
               "$course": {
-                ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && auth.uid === $uid && newData.isString() && root.child('ccnn').child($sala).child('asg').child(newData.val()).child('email').val() === auth.token.email && (!root.child('ccnn').child($sala).child('asg').child(newData.val()).child('ownerUid').exists() || root.child('ccnn').child($sala).child('asg').child(newData.val()).child('ownerUid').val() === auth.uid) && root.child('ccnn').child($sala).child('asg').child(newData.val()).child('curso').val() === $course && root.child('ccnn').child($sala).child('asg').child(newData.val()).child('anio').val() === $year && root.child('ccnn').child($sala).child('asg').child(newData.val()).child('modalidad').val() !== 'multinivel'"
+                ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && auth.uid === $uid && newData.isString() && root.child('ccnn').child($sala).child('asg').child(newData.val()).child('email').val() === auth.token.email && (!root.child('ccnn').child($sala).child('asg').child(newData.val()).child('ownerUid').exists() || root.child('ccnn').child($sala).child('asg').child(newData.val()).child('ownerUid').val() === auth.uid) && root.child('ccnn').child($sala).child('asg').child(newData.val()).child('anio').val() === $year && ((root.child('ccnn').child($sala).child('asg').child(newData.val()).child('modalidad').val() !== 'multinivel' && root.child('ccnn').child($sala).child('asg').child(newData.val()).child('curso').val() === $course) || (root.child('ccnn').child($sala).child('asg').child(newData.val()).child('modalidad').val() === 'multinivel' && root.child('ccnn').child($sala).child('asg').child(newData.val()).child('cursos').child($course).val() === true))"
               }
             }
           }
@@ -99,7 +109,7 @@
         "courseRosters": {
           "$year": {
             "$course": {
-              ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).isString() && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('email').val() === auth.token.email && (!root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('ownerUid').exists() || root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('ownerUid').val() === auth.uid) && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('curso').val() === $course && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('anio').val() === $year && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('modalidad').val() !== 'multinivel'"
+              ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email != null && auth.token.email.matches(/^[^@]+@hopeacademy[.]edu[.]ec$/) && root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).isString() && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('email').val() === auth.token.email && (!root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('ownerUid').exists() || root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('ownerUid').val() === auth.uid) && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('anio').val() === $year && ((root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('modalidad').val() !== 'multinivel' && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('curso').val() === $course) || (root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('modalidad').val() === 'multinivel' && root.child('ccnn').child($sala).child('asg').child(root.child('ccnn').child($sala).child('rosterAccess').child(auth.uid).child($year).child($course).val()).child('cursos').child($course).val() === true))"
             }
           }
         },
