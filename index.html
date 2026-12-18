@@ -953,7 +953,7 @@ await F.update(F.ref(db,room),updates);if(log&&!teacher&&epoch===sessionEpoch)aw
 return epoch===sessionEpoch;}
 catch(e){toast("dan","No se pudo guardar en la nube: "+(e.code||e.message));return false;}}
 const base=()=>"ccnn/"+enc(Cloud.ws);
-function hydrate(v){S.loadedPlans=v.loadedPlans;S.courseRosters=v.courseRosters||{};S.rosterStates=v.rosterStates||{};S.rosterReady=v.rosterVersion===1;S.rosterVersionError=typeof v.rosterVersion==="string"?v.rosterVersion:"";S.asg=vals(v.asg);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));if(X.id&&X.d){const saved=S.exams.find(e=>e.id===X.id);if(saved){X.d.gradeVersions=cloneE(saved.gradeVersions||{});X.d.notas=cloneE(saved.notas);if(!X.dirty)X.d.differentiated=cloneE(saved.differentiated||null);if(saved.classList)X.d.classList=cloneE(saved.classList);else delete X.d.classList;}}S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
+function hydrate(v){S.loadedPlans=v.loadedPlans;S.courseRosters=v.courseRosters||{};S.rosterStates=v.rosterStates||{};S.rosterReady=v.rosterVersion===1;S.rosterVersionError=typeof v.rosterVersion==="string"?v.rosterVersion:"";S.asg=Object.entries(v.asg||{}).map(([key,a])=>isGroup(a)&&!a.id?{...a,id:key}:a);if(!asgById(activeAssignmentId))activeAssignmentId="";S.rows=vals(v.rows).map(r=>({...r,evalIds:r.evalIds||[]}));S.exams=vals(v.exams).map(e=>({...e,preguntas:e.preguntas||[],notas:e.notas||{}}));if(X.id&&X.d){const saved=S.exams.find(e=>e.id===X.id);if(saved){X.d.gradeVersions=cloneE(saved.gradeVersions||{});X.d.notas=cloneE(saved.notas);if(!X.dirty)X.d.differentiated=cloneE(saved.differentiated||null);if(saved.classList)X.d.classList=cloneE(saved.classList);else delete X.d.classList;}}S.plans=vals(v.plans);S.justs=vals(v.justs);S.students=vals(v.students);S.custom=vals(v.custom);S.views=vals(v.views);S.ovr={};Object.entries(v.ovr||{}).forEach(([k,t])=>S.ovr[k.replace(/_/g,".")]=t);S.reviews=v.reviews||{};S.activity=vals(v.activity).sort((a,b)=>b.ts-a.ts).slice(0,80);
 buildCatalog();fillAsgSelects();
 if(Cloud.me.role==="docente"&&S.asg.length){
   const course=$("#cCurso"),year=$("#cAnio"),available=S.asg.filter(a=>a.anio===year.value);
@@ -1117,6 +1117,7 @@ async function connect(cfg,opts={}){
     const role=await readInstitutionalRole(D,db,identity.uid);
     if(epoch!==sessionEpoch||authInstance.currentUser?.uid!==identity.uid)throw new Error("La cuenta cambió durante el acceso.");
     Cloud.db=db;Cloud.F=D;Cloud.uid=identity.uid;Cloud.me={...identity,role};
+    Cloud.verifyIdentity=()=>readInstitutionalUser(U,authInstance.currentUser);
     Cloud.signOut=()=>U.signOut(authInstance);Cloud.mode="online";
     Cloud.unsub.push(U.onIdTokenChanged(authInstance,async user=>{
       if(epoch!==sessionEpoch)return;
@@ -1289,7 +1290,7 @@ async function endSession(){
   const {signOut,dispose,presenceState,F,connected}=Cloud;
   Cloud.unsub.splice(0).forEach(stop=>stop());
   clearInterval(Cloud.hb);
-  Object.assign(Cloud,{mode:"locked",connected:false,uid:null,me:{name:"",role:"docente"},directory:[],room:null,globalView:false,peers:[],lastWrite:0,signOut:null,dispose:null,presenceState:null,F:null,db:null,hb:null});
+  Object.assign(Cloud,{mode:"locked",connected:false,uid:null,me:{name:"",role:"docente"},directory:[],room:null,globalView:false,peers:[],lastWrite:0,verifyIdentity:null,signOut:null,dispose:null,presenceState:null,F:null,db:null,hb:null});
   activeAssignmentId="";X.id=null;X.d=blankE();X.dirty=false;X.sub="datos";X.gs="";X.gsort="nombre";
   S.sel.clear();Object.values(SEL).forEach(set=>set.clear());
   document.body.classList.add("institutional-locked");
@@ -1409,46 +1410,137 @@ $("#agOk").onclick=async()=>{
 };
 if($("#agDel"))$("#agDel").onclick=()=>{closeModal();delAsg([a.id]);};}
 
-function groupMutation(room,definition,studentIds,transfer){
+function groupMutation(room,definition,studentIds,transfer,fail=()=>undefined){
   const band=englishBands[definition.band],courses=Object.keys(definition.cursos||{});
-  if(!room||!band||!band.levels.includes(definition.materia)||courses.length<2||courses.some(c=>!band.courses.includes(c)))return;
-  if(definition.curso!==groupCourse(definition.band,definition.materia))return;
+  if(!room||!band||!band.levels.includes(definition.materia)||courses.length<2||
+     courses.some(c=>!band.courses.includes(c))||definition.curso!==groupCourse(definition.band,definition.materia))return fail("legacy");
   const assignments=room.asg||{},existing=assignments[definition.id];
-  if(Object.values(assignments).some(a=>a.id!==definition.id&&a.anio===definition.anio&&a.curso===definition.curso))return;
+  if(Object.entries(assignments).some(([key,a])=>key!==definition.id&&a.anio===definition.anio&&a.curso===definition.curso))return fail("duplicate");
   if(existing&&(!isGroup(existing)||existing.anio!==definition.anio||existing.curso!==definition.curso||existing.email!==definition.email||
-    JSON.stringify(Object.keys(existing.cursos).sort())!==JSON.stringify(courses.sort())))return;
+    !sameRoster(existing.cursos,definition.cursos)))return fail("legacy");
   const next={...assignments},members={},roster=sharedRosterProjection(room,DEFAULT_ANIO)[definition.anio]||{};
   for(const id of new Set(studentIds)){
-    const original=room.students?.[id];
-    if(!original||!definition.cursos[original.curso]||!original.nombre||(!roster[original.curso]?.[id]&&!existing?.members?.[id]))return;
-    for(const other of Object.values(next)){
-      if(!isGroup(other)||other.id===definition.id||other.anio!==definition.anio||!other.members?.[id])continue;
-      if(!transfer)return;
-      const previous={...other.members};delete previous[id];
-      next[other.id]={...other,members:previous};
+    if(existing?.members?.[id]){
+      // Historical snapshots may have additional fields or a previous spelling.
+      members[id]=existing.members[id];continue;
     }
-    members[id]={id,nombre:original.nombre,curso:original.curso};
+    const original=room.students?.[id];
+    const candidates=Object.values(roster).map(c=>c[id]).filter(Boolean);
+    if(candidates.length!==1)return fail("enrollment");
+    const student=candidates[0],published=room.courseRosters?.[definition.anio]?.[student.curso]?.[id];
+    if(!definition.cursos[student.curso]||!student.nombre||student.id!==id)return fail("enrollment");
+    if(original&&(original.id&&original.id!==id||original.curso!==student.curso||original.nombre!==student.nombre))return fail("legacy");
+    if((!original||!original.anio)&&(!published||published.nombre!==student.nombre||published.curso!==student.curso||published.id!==id))return fail("enrollment");
+    for(const [key,other] of Object.entries(next)){
+      if(!isGroup(other)||key===definition.id||other.anio!==definition.anio||!other.members?.[id])continue;
+      if(!transfer)return fail("transfer");
+      const previous={...other.members};delete previous[id];
+      next[key]={...other,members:previous};
+    }
+    members[id]={id,nombre:student.nombre,curso:student.curso};
   }
   next[definition.id]={...(existing||definition),members};
   return {...room,asg:next};
 }
-// El traslado toca varios grupos, pero nunca debe reenviar notas ni historial.
-function saveLearningGroup(definition,studentIds,transfer,existing){
-  const F=Cloud.F,epoch=sessionEpoch,room=Cloud.room;
-  if(!room)throw new Error("Espera a que termine de cargar la matrícula.");
+const groupErrors={
+  session:"La sesión institucional no es válida. Vuelve a iniciar sesión con Google.",
+  role:"Necesitas permisos de autoridad y la Vista de coordinación para administrar grupos.",
+  offline:"Sin conexión a Firebase. Conservamos la selección. Reintenta al reconectar.",
+  enrollment:"Hay estudiantes sin matrícula verificable para este curso y año. Revisa la matrícula institucional.",
+  duplicate:"Ya existe un grupo para este nivel, bloque y año. Abre el grupo existente.",
+  transfer:"Confirma el traslado desde el otro grupo antes de guardar.",
+  conflict:"Cambió la matrícula del grupo o el destino de un traslado. Revisa la selección antes de volver a guardar.",
+  legacy:"Un registro antiguo del grupo no tiene datos compatibles. Revisa su identificador, responsable, año y cursos.",
+  rules:"Firebase rechazó la operación con una cuenta autorizada. Revisa las reglas publicadas de grupos y la compatibilidad de los registros.",
+  unknown:"No se confirmó el guardado del grupo. Revisa la conexión y vuelve a intentar."
+};
+function groupFailure(reason){throw Object.assign(new Error(groupErrors[reason]),{reason});}
+
+// Compare revisions in the same server update as the membership changes.
+// Independent groups can save concurrently. Two destinations cannot claim one student.
+function groupUpdates(room,definition,selected,transfer,existing){
+  const before=room.asg||{},stored=before[definition.id],year=definition.anio;
+  if(!existing&&stored)groupFailure("duplicate");
+  if(existing&&(!stored||!sameRoster(existing.members||{},stored.members||{})))groupFailure("conflict");
+  const next=groupMutation(room,definition,selected,transfer,groupFailure).asg;
+  const paths={},revisions=room.groupRevisions?.[year]||{},operation=crypto.randomUUID();
+  const mark=(kind,key)=>{
+    const version=revisions[kind]?.[key]?.version??0;
+    if(!Number.isSafeInteger(version)||version<0)groupFailure("legacy");
+    paths["groupRevisions/"+year+"/"+kind+"/"+key]={version:version+1,operation};
+  };
+  for(const [id,group] of Object.entries(next)){
+    const prior=before[id];
+    if(prior===group)continue;
+    if((group.id&&group.id!==id)||!group.docente||!isInstitutionalEmail(group.email)||!englishBands[group.band]||
+       group.curso!==groupCourse(group.band,group.materia)||!group.cursos)groupFailure("legacy");
+    const added=Object.keys(group.members).filter(sid=>!prior?.members?.[sid]);
+    const removed=Object.keys(prior?.members||{}).filter(sid=>!group.members[sid]);
+    const path="asg/"+id;
+    if(!prior)paths[path]=group;
+    else{
+      if(!prior.id)paths[path+"/id"]=id;
+      for(const sid of added)paths[path+"/members/"+sid]=group.members[sid];
+      for(const sid of removed)paths[path+"/members/"+sid]=null;
+    }
+    if(!prior||!prior.id||added.length||removed.length)mark("groups",id);
+    for(const sid of [...added,...removed])mark("students",sid);
+  }
+  return paths;
+}
+async function saveLearningGroup(definition,studentIds,transfer,existing,opened=Cloud.room){
+  const F=Cloud.F,epoch=sessionEpoch,actor=Cloud.me,uid=Cloud.uid;
+  if(Cloud.mode!=="online"||!uid||actor?.uid!==uid||!Cloud.verifyIdentity)groupFailure("session");
+  if(!Cloud.globalView||!institutionalRoles.includes(actor.role))groupFailure("role");
+  if(!Cloud.connected||!Cloud.room||!opened)groupFailure("offline");
   const selected=[...studentIds];
-  return F.runTransaction(F.ref(Cloud.db,base()+"/asg"),current=>{
-    if(sessionEpoch!==epoch||!Cloud.globalView||Cloud.me.role==="docente")return;
-    const stored=current?.[definition.id];
-    if(!existing&&stored)return;
-    if(existing&&(!stored||JSON.stringify(stored.members||{})!==JSON.stringify(existing.members||{})))return;
-    const result=groupMutation({asg:current||{},students:room.students,rosterLegacyYear:room.rosterLegacyYear,exams:room.exams},definition,selected,transfer);
-    return result?.asg;
-  },{applyLocally:false});
+  let paths;
+  try{
+    const identity=await Cloud.verifyIdentity();
+    if(epoch!==sessionEpoch||identity.email!==actor.email||identity.uid!==uid)groupFailure("session");
+    const room=Cloud.room;
+    paths=groupUpdates(room,definition,selected,transfer,existing);
+    for(const path of Object.keys(paths)){
+      if(!path.startsWith("groupRevisions/"))continue;
+      const [,year,kind,key]=path.split("/");
+      if((opened.groupRevisions?.[year]?.[kind]?.[key]?.version??0)!==paths[path].version-1)groupFailure("conflict");
+    }
+    if(!Cloud.globalView||epoch!==sessionEpoch||Cloud.uid!==uid)groupFailure("session");
+    if(!Cloud.connected)groupFailure("offline");
+    if(Object.keys(paths).length)await F.update(F.ref(Cloud.db,base()),paths);
+    return {committed:true};
+  }catch(error){
+    if(error.reason&&Object.hasOwn(groupErrors,error.reason))throw error;
+    const code=String(error.code||error.message);
+    let reason="unknown";
+    if(!Cloud.connected||/network|disconnect|unavailable|offline/i.test(code))reason="offline";
+    else if(!paths||epoch!==sessionEpoch||/auth\//i.test(code))reason="session";
+    else if(/permission.denied/i.test(code)){
+      reason="rules";
+      try{
+        const role=await readInstitutionalRole(F,Cloud.db,uid);
+        if(!institutionalRoles.includes(role))reason="role";
+        else{
+          const year=definition.anio;
+          const latest=(await F.get(F.ref(Cloud.db,base()+"/groupRevisions/"+year))).val();
+          for(const [path,value] of Object.entries(paths)){
+            if(!path.startsWith("groupRevisions/"))continue;
+            const [,,kind,key]=path.split("/");
+            if((latest?.[kind]?.[key]?.version??0)!==value.version-1)reason="conflict";
+          }
+        }
+      }catch{if(!Cloud.connected)reason="offline";}
+    }
+    console.warn("group-save",{reason,operation:existing?"edit":"create",band:definition.band,level:definition.materia,
+      participants:selected.length,transfer,global:!!Cloud.globalView,connected:!!Cloud.connected,updates:Object.keys(paths||{}).length});
+    groupFailure(reason);
+  }
 }
 function openLearningGroup(existing){
   if(Cloud.mode!=="online"||Cloud.me.role==="docente"||!Cloud.me.uid)return;
   if(!Cloud.globalView)return toast("warn","Abre Vista de coordinación para administrar la matrícula de los grupos.");
+  if(existing&&!englishBands[existing.band])return toast("warn",groupErrors.legacy);
+  let opened=Cloud.room;
   const actor=Cloud.me,accounts=[{docente:actor.name,email:actor.email,ownerUid:actor.uid},...assignmentDirectory()];
   let band=existing?.band||"eg57",level=existing?.materia||"engi",year=existing?.anio||YEAR();
   let courses=new Set(existing?Object.keys(existing.cursos||{}):englishBands[band].courses),students=new Set(Object.keys(existing?.members||{}));
@@ -1461,7 +1553,7 @@ function openLearningGroup(existing){
   <div class="field"><label class="lbl" for="groupSearch">Estudiantes del grupo</label><input class="inp" id="groupSearch" placeholder="Buscar por nombre o curso"><div class="picklist" id="groupRoster"></div></div>
   <label><input type="checkbox" id="groupTransfer"> Confirmo el traslado de estudiantes que ya pertenecen a otro grupo de este año.</label>
   <div class="mfoot"><button class="btn bprim" id="groupSave">Guardar grupo</button><button class="btn" id="groupCancel">Cancelar</button></div>`,true);
-  const available=()=>[...new Map([...courses].flatMap(c=>studentsOf(c,year)).concat(vals(existing?.members)).map(s=>[s.id,s])).values()];
+  const available=()=>[...new Map([...courses].flatMap(c=>studentsOf(c,year)).concat(Object.entries(existing?.members||{}).map(([id,s])=>({...s,id,nombre:s.nombre||"Registro antiguo"}))).map(s=>[s.id,s])).values()];
   const drawRoster=()=>{
     const search=$("#groupSearch").value.trim().toLocaleLowerCase("es");
     const entries=available().filter(s=>courses.has(s.curso)&&(!search||(s.nombre+" "+s.curso).toLocaleLowerCase("es").includes(search)));
@@ -1486,7 +1578,7 @@ function openLearningGroup(existing){
   $("#groupRoster").onchange=e=>{const id=e.target.dataset.groupStudent;if(id)e.target.checked?students.add(id):students.delete(id);};
   $("#groupCancel").onclick=closeModal;
   $("#groupSave").onclick=async()=>{
-    if(Cloud.me.uid!==actor.uid||!Cloud.globalView)return;
+    if(Cloud.me.uid!==actor.uid||!Cloud.globalView)return toast("warn",groupErrors.role);
     if(courses.size<2)return toast("warn","Selecciona al menos dos cursos del mismo bloque.");
     const owner=existing||accounts.find(a=>a.email===$("#groupOwner").value);
     if(!owner)return toast("warn","Selecciona el docente responsable.");
@@ -1495,11 +1587,25 @@ function openLearningGroup(existing){
     const button=$("#groupSave");button.disabled=true;
     try{
       const transfer=$("#groupTransfer").checked;
-      const res=await saveLearningGroup(definition,students,transfer,existing);
-      if(Cloud.me.uid!==actor.uid)return;
-      if(!res.committed)return toast("warn","El grupo ya existe, la matrícula cambió o falta confirmar un traslado.");
+      await saveLearningGroup(definition,students,transfer,existing,opened);
+      if(Cloud.me.uid!==actor.uid||$("#groupSave")!==button)return;
       closeModal();toast("ok","Grupo y matrícula guardados.");
-    }catch(error){toast("dan","No se pudo guardar el grupo: "+(error.code||error.message));}
+    }catch(error){
+      if(Cloud.me.uid!==actor.uid||$("#groupSave")!==button)return;
+      if(error.reason==="conflict"){
+        opened=Cloud.room;
+        // Merge only concurrent additions/removals the editor did not touch.
+        const current=opened?.asg?.[id];
+        if(existing&&current){
+          for(const sid of Object.keys(current.members||{}))if(!existing.members?.[sid])students.add(sid);
+          for(const sid of Object.keys(existing.members||{}))if(!current.members?.[sid])students.delete(sid);
+          existing={...current,id};
+        }
+        $("#groupTransfer").checked=false;
+        drawRoster();
+      }
+      toast("dan",groupErrors[error.reason]||groupErrors.unknown);
+    }
     finally{button.disabled=false;}
   };
   drawLevels();
