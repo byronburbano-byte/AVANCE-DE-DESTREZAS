@@ -1432,6 +1432,20 @@ function groupMutation(room,definition,studentIds,transfer){
   next[definition.id]={...(existing||definition),members};
   return {...room,asg:next};
 }
+// El traslado toca varios grupos, pero nunca debe reenviar notas ni historial.
+function saveLearningGroup(definition,studentIds,transfer,existing){
+  const F=Cloud.F,epoch=sessionEpoch,room=Cloud.room;
+  if(!room)throw new Error("Espera a que termine de cargar la matrícula.");
+  const selected=[...studentIds];
+  return F.runTransaction(F.ref(Cloud.db,base()+"/asg"),current=>{
+    if(sessionEpoch!==epoch||!Cloud.globalView||Cloud.me.role==="docente")return;
+    const stored=current?.[definition.id];
+    if(!existing&&stored)return;
+    if(existing&&(!stored||JSON.stringify(stored.members||{})!==JSON.stringify(existing.members||{})))return;
+    const result=groupMutation({asg:current||{},students:room.students,rosterLegacyYear:room.rosterLegacyYear,exams:room.exams},definition,selected,transfer);
+    return result?.asg;
+  },{applyLocally:false});
+}
 function openLearningGroup(existing){
   if(Cloud.mode!=="online"||Cloud.me.role==="docente"||!Cloud.me.uid)return;
   if(!Cloud.globalView)return toast("warn","Abre Vista de coordinación para administrar la matrícula de los grupos.");
@@ -1480,11 +1494,8 @@ function openLearningGroup(existing){
     const definition={id,modalidad:"multinivel",band,cursos:Object.fromEntries([...courses].map(c=>[c,true])),curso,materia:level,anio:year,docente:owner.docente,email:owner.email,...(owner.ownerUid?{ownerUid:owner.ownerUid}:{}),ts:existing?.ts||Date.now()};
     const button=$("#groupSave");button.disabled=true;
     try{
-      const F=Cloud.F,transfer=$("#groupTransfer").checked;
-      const res=await F.runTransaction(F.ref(Cloud.db,base()),room=>{
-        if(!existing&&room?.asg?.[id])return;
-        return groupMutation(room,definition,[...students],transfer);
-      },{applyLocally:false});
+      const transfer=$("#groupTransfer").checked;
+      const res=await saveLearningGroup(definition,students,transfer,existing);
       if(Cloud.me.uid!==actor.uid)return;
       if(!res.committed)return toast("warn","El grupo ya existe, la matrícula cambió o falta confirmar un traslado.");
       closeModal();toast("ok","Grupo y matrícula guardados.");
