@@ -111,4 +111,5 @@ async function test(){
   console.log('PASS 600 cells, concurrent stale writer denied, deletion, read-only history, restoration, rename and student addition');
   console.log('PASS Auth + RTDB emulators: verified Google users, roster, exam selection, concurrent grades, new session, removal, access isolation and group scopes');
 }
-test().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={login,request,base};
+if(require.main===module)test().catch(error=>{console.error(error);process.exitCode=1;});
