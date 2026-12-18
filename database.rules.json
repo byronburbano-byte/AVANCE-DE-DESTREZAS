@@ -67,7 +67,7 @@
             },
             "notas": {
               "$student": {
-                ".validate": "newData.parent().parent().child('group').val() !== true || newData.parent().parent().child('roster').child($student).exists() || newData.parent().parent().child('classList/students').child($student).child('active').val() === true"
+                ".validate": "(newData.parent().parent().child('group').val() !== true || newData.parent().parent().child('roster').child($student).exists() || newData.parent().parent().child('classList/students').child($student).child('active').val() === true) && !newData.parent().parent().child('alternatives').child($student).exists() && (!newData.parent().parent().child('differentiated').exists() || newData.parent().parent().child('differentiated/students').child($student).exists())"
               }
             },
             "classList": {
@@ -78,6 +78,24 @@
                 "$student": {
                   ".validate": "newData.hasChildren(['id','nombre','curso','active']) && newData.child('id').val() === $student && newData.child('nombre').isString() && newData.child('active').isBoolean() && newData.child('curso').isString() && ((newData.parent().parent().parent().child('group').val() !== true && newData.child('curso').val() === newData.parent().parent().parent().child('curso').val()) || (newData.parent().parent().parent().child('group').val() === true && root.child('ccnn').child($sala).child('asg').child(newData.parent().parent().parent().child('assignmentId').val()).child('cursos').child(newData.child('curso').val()).val() === true))"
                 }
+              }
+            },
+            "alternatives": {
+              "$sid": {
+                ".validate": "newData.isString() && (!data.exists() || data.val() === newData.val()) && !newData.parent().parent().child('differentiated').exists() && newData.parent().parent().parent().child(newData.val()).child('differentiated/generalId').val() === $id && newData.parent().parent().parent().child(newData.val()).child('differentiated/students').child($sid).exists() && newData.parent().parent().parent().child(newData.val()).child('assignmentId').val() === newData.parent().parent().child('assignmentId').val() && newData.parent().parent().parent().child(newData.val()).child('quimestre').val() === newData.parent().parent().child('quimestre').val() && newData.parent().parent().parent().child(newData.val()).child('tipo').val() === newData.parent().parent().child('tipo').val()"
+              }
+            },
+            "differentiated": {
+              ".validate": "newData.hasChildren(['students','periods','codes']) && !newData.parent().child('alternatives').exists()",
+              "students": {
+                "$sid": {
+                  ".validate": "newData.child('id').val() === $sid && newData.child('nombre').isString() && newData.child('curso').isString() && (newData.parent().parent().parent().child('group').val() === true ? newData.parent().parent().parent().child('roster').child($sid).exists() : newData.child('curso').val() === newData.parent().parent().parent().child('curso').val()) && (!newData.parent().parent().child('generalId').exists() || newData.parent().parent().child('generalId').val() === '' || newData.parent().parent().parent().parent().child(newData.parent().parent().child('generalId').val()).child('alternatives').child($sid).val() === $id)"
+                }
+              }
+            },
+            "gradeVersions": {
+              "$student": {
+                ".validate": "!newData.parent().parent().child('alternatives').child($student).exists() && (!newData.parent().parent().child('differentiated').exists() || newData.parent().parent().child('differentiated/students').child($student).exists())"
               }
             }
           }
